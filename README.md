@@ -12,6 +12,8 @@ A single-file 3D animation that shows how a hydraulic ram pump works, made for a
 
 ## Controls
 - Drag to orbit, scroll to zoom, right-drag to pan
-- **Space** plays or pauses · **← / →** steps through the stages · **Esc** leaves step mode · **I** opens the info panel · **L** shows or hides labels · **F** goes full screen
-- Sliders: supply drop height, delivery height and supply flow. The output estimate uses
+- Bottom dock: play/pause, speed, the four stage buttons, ⚙ Setup, ℹ Info, full screen
+- Labels show only on the parts that matter in the current stage. Tick "Label every part" in Setup to see them all
+- **Space** plays or pauses · **← / →** steps through the stages · **Esc** goes back to looping · **I** opens info · **S** opens setup · **L** cycles labels (focus / all / none) · **F** goes full screen
+- The Setup drawer has sliders for supply drop height, delivery height and supply flow. The output estimate uses
   `delivered flow ≈ supply flow × (drop ÷ lift) × 0.6`

@@ -27,8 +27,8 @@
   /* ---------- Colour palette (CSS variables so it's easy to restyle) ---------- */
   :root {
     --bg: #0b1220;
-    --panel: rgba(13, 22, 38, 0.84);
-    --panel-border: rgba(140, 190, 255, 0.22);
+    --panel: rgba(13, 22, 38, 0.82);
+    --panel-border: rgba(140, 190, 255, 0.2);
     --text: #e6eefc;
     --muted: #93a6c4;
     --accent: #5ab8ff;      /* water blue */
@@ -57,131 +57,106 @@
     -webkit-backdrop-filter: blur(8px);
     box-shadow: 0 8px 30px rgba(0,0,0,.35);
   }
-
-  /* ---------- Title ---------- */
-  #left { position: fixed; top: 1rem; left: 1rem; bottom: 1rem; width: 22rem; display: flex; flex-direction: column; gap: .7rem; pointer-events: none; }
-  #left > * { pointer-events: auto; }
-  #title { padding: .7rem 1rem; flex: none; }
-  #title h1 { margin: 0; font-size: 1.35rem; letter-spacing: .01em; }
-  #title p  { margin: .25rem 0 0; color: var(--muted); font-size: .85rem; }
-
-  /* ---------- Left control panel ---------- */
-  #controls { overflow-y: auto; min-height: 0; flex: 0 1 auto; padding: .4rem 1rem 1rem; }
-  #controls h2 {
-    font-size: .72rem; text-transform: uppercase; letter-spacing: .12em;
-    color: var(--muted); margin: .9rem 0 .45rem;
-  }
-  .row { display: flex; gap: .5rem; align-items: center; }
   button {
     font: inherit; font-size: .9rem; color: var(--text); cursor: pointer;
-    background: rgba(90, 184, 255, .12); border: 1px solid rgba(90,184,255,.4);
-    border-radius: 8px; padding: .45rem .8rem; transition: background .15s;
+    background: rgba(90, 184, 255, .12); border: 1px solid rgba(90,184,255,.35);
+    border-radius: 8px; padding: .4rem .7rem; transition: background .15s;
   }
   button:hover { background: rgba(90,184,255,.26); }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
   button.primary { background: var(--accent); color: #04121f; border-color: var(--accent); font-weight: 650; }
-  button.primary:hover { background: #7cc8ff; }
   button.on { background: var(--highlight); color: #1b1400; border-color: var(--highlight); }
+  input[type=range] { accent-color: var(--accent); }
 
-  .slider { margin: .55rem 0 .7rem; }
-  .slider label { display: flex; justify-content: space-between; font-size: .88rem; margin-bottom: .2rem; }
-  .slider label b { color: var(--accent); font-variant-numeric: tabular-nums; }
-  input[type=range] { width: 100%; accent-color: var(--accent); }
-  .note { font-size: .75rem; color: var(--muted); margin-top: .1rem; min-height: 1em; }
-  .note.warn { color: var(--hot); }
+  /* ---------- Title: one small line, top left ---------- */
+  #title { position: fixed; top: 1rem; left: 1rem; margin: 0; padding: .45rem .8rem; font-size: 1.05rem; font-weight: 650; }
 
-  #output {
-    background: rgba(90,184,255,.08); border: 1px solid rgba(90,184,255,.25);
-    border-radius: 10px; padding: .65rem .75rem; font-size: .85rem; line-height: 1.45;
+  /* ---------- Pressure gauge: small, top right ---------- */
+  #gauge { position: fixed; top: 1rem; right: 1rem; width: 11rem; padding: .4rem .6rem .5rem; }
+  #gauge svg { width: 100%; display: block; }
+  #gaugeReadout { text-align: center; font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 650; margin-top: -.3rem; }
+  #gaugeReadout small { color: var(--muted); font-weight: 400; font-size: .7rem; }
+
+  /* ---------- Bottom: short caption + slim control dock ---------- */
+  #bottom {
+    position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%);
+    width: min(56rem, calc(100vw - 2rem));
+    display: flex; flex-direction: column; align-items: center; gap: .5rem;
   }
+  #caption { width: 100%; padding: .55rem 1rem .6rem; text-align: center; }
+  #captionTitle { margin: 0; font-size: 1.15rem; }
+  #captionText { margin: .2rem 0 0; font-size: 1rem; line-height: 1.4; color: #d6e2f7; }
+  #captionMore { margin: .4rem 0 0; font-size: .88rem; line-height: 1.45; color: var(--muted); display: none; text-align: left; }
+  #caption.expanded #captionMore { display: block; }
+  #moreBtn { background: none; border: none; color: var(--accent); padding: 0 .2rem; font-size: .85rem; text-decoration: underline; }
+
+  #dock { display: flex; align-items: center; gap: .45rem; padding: .4rem .5rem; flex-wrap: wrap; justify-content: center; }
+  #dock .sep { width: 1px; align-self: stretch; background: var(--panel-border); margin: 0 .2rem; }
+  #dock .speed { display: flex; align-items: center; gap: .3rem; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #dock .speed input { width: 5.5rem; }
+  #playBtn { min-width: 2.6rem; }
+  #stagePills { display: flex; gap: .3rem; }
+  .pill { font-size: .82rem; padding: .3rem .6rem; border-radius: 99px; background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.14); color: var(--muted); }
+  .pill.active { background: var(--highlight); color: #1b1400; border-color: var(--highlight); font-weight: 650; }
+  #stepNav.stepping .pill.active { box-shadow: 0 0 0 2px rgba(255,201,77,.35); }
+
+  /* ---------- Setup drawer (left) and info drawer (right): hidden until opened ---------- */
+  .drawer {
+    position: fixed; top: 0; bottom: 0; overflow-y: auto; z-index: 4;
+    transition: transform .35s ease;
+  }
+  #setup { left: 0; width: min(21rem, 90vw); padding: 1rem 1.1rem 1.4rem; border-radius: 0 var(--radius) var(--radius) 0; transform: translateX(-105%); }
+  #info  { right: 0; width: min(30rem, 92vw); padding: 1rem 1.4rem 1.5rem; border-radius: var(--radius) 0 0 var(--radius); transform: translateX(105%); line-height: 1.55; font-size: .95rem; }
+  #setup.open, #info.open { transform: none; }
+  .drawerHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
+  .drawerHead h2 { margin: 0; font-size: 1.15rem; }
+
+  .slider { margin: .5rem 0 .8rem; }
+  .slider label { display: flex; justify-content: space-between; font-size: .9rem; margin-bottom: .2rem; }
+  .slider label b { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .slider input { width: 100%; }
+  .note { font-size: .75rem; color: var(--muted); min-height: 1em; }
+  .note.warn { color: var(--hot); }
+  #output { background: rgba(90,184,255,.08); border: 1px solid rgba(90,184,255,.25); border-radius: 10px; padding: .6rem .75rem; font-size: .85rem; line-height: 1.45; }
   #output .big { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
   #output .formula { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .78rem; color: var(--muted); }
-  .check { display: flex; gap: .45rem; align-items: center; font-size: .88rem; margin: .3rem 0; cursor: pointer; }
+  .check { display: flex; gap: .45rem; align-items: center; font-size: .9rem; margin: .8rem 0 .4rem; cursor: pointer; }
+  .keys { font-size: .75rem; color: var(--muted); margin-top: .8rem; line-height: 1.5; }
 
-  /* ---------- Pressure gauge (bottom right) ---------- */
-  #gauge { position: fixed; right: 1rem; bottom: 1rem; width: 17rem; padding: .6rem .8rem .7rem; }
-  #gauge h3 { margin: 0 0 .2rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
-  #gauge svg { width: 100%; display: block; }
-  #gaugeReadout { text-align: center; font-variant-numeric: tabular-nums; font-size: 1.05rem; font-weight: 650; margin-top: -.2rem; }
-  #gaugeReadout small { color: var(--muted); font-weight: 400; font-size: .75rem; }
-  #history { width: 100%; height: 3rem; display: block; margin-top: .35rem; border-radius: 6px; background: rgba(255,255,255,.03); }
-  #speedReadout { font-size: .78rem; color: var(--muted); text-align: center; margin-top: .3rem; font-variant-numeric: tabular-nums; }
-
-  /* ---------- Caption bar (bottom centre) ---------- */
-  #caption {
-    position: fixed; bottom: 1rem; left: 24rem; right: 19.5rem;
-    padding: .75rem 1rem .85rem; min-height: 7.5rem;
-  }
-  #stagePills { display: flex; gap: .4rem; flex-wrap: wrap; }
-  .pill {
-    font-size: .78rem; padding: .25rem .65rem; border-radius: 99px;
-    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: var(--muted);
-  }
-  .pill.active { background: var(--highlight); color: #1b1400; border-color: var(--highlight); font-weight: 650; }
-  #captionTitle { margin: 0; font-size: 1.2rem; }
-  #captionText { margin: .3rem 0 0; font-size: .98rem; line-height: 1.45; color: #d6e2f7; }
-  #captionHead { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .5rem; }
-  #stepNav { display: flex; gap: .4rem; align-items: center; }
-  #stepNav span { font-size: .75rem; color: var(--muted); margin-right: .2rem; }
-
-  /* ---------- Info panel (slides in from the right) ---------- */
-  #infoToggle { position: fixed; top: 1rem; right: 1rem; z-index: 5; }
-  #info {
-    position: fixed; top: 0; right: 0; bottom: 0; width: min(30rem, 92vw);
-    padding: 4rem 1.4rem 1.5rem; overflow-y: auto; z-index: 4;
-    border-radius: var(--radius) 0 0 var(--radius);
-    transform: translateX(105%); transition: transform .35s ease;
-    line-height: 1.55; font-size: .95rem;
-  }
-  #info.open { transform: none; }
-  #info h2 { font-size: 1.25rem; margin: 1.3rem 0 .4rem; color: var(--accent); }
-  #info h2:first-child { margin-top: 0; }
-  #info .eq {
-    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem;
-    background: rgba(255,255,255,.05); border-left: 3px solid var(--accent);
-    padding: .45rem .7rem; border-radius: 4px; margin: .5rem 0;
-  }
+  #info h2 { font-size: 1.2rem; margin: 1.3rem 0 .4rem; color: var(--accent); }
+  #info .drawerHead h2 { margin: 0; }
+  #info .eq { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; background: rgba(255,255,255,.05); border-left: 3px solid var(--accent); padding: .45rem .7rem; border-radius: 4px; margin: .5rem 0; }
   #info ul { padding-left: 1.2rem; margin: .3rem 0; }
   #info li { margin: .25rem 0; }
   #energyBox { background: rgba(255,201,77,.08); border: 1px solid rgba(255,201,77,.3); border-radius: 8px; padding: .6rem .8rem; }
 
-  /* ---------- Floating 3D labels ---------- */
+  /* ---------- Floating 3D labels ----------
+     By default only the parts that matter in the current stage are labelled. */
   .label {
     background: rgba(10, 18, 32, .82); color: #e6eefc;
     border: 1px solid rgba(140,190,255,.4); border-radius: 6px;
-    padding: .18em .55em; font-size: .82rem; white-space: nowrap;
-    transition: background .2s, color .2s, transform .2s;
+    padding: .18em .55em; font-size: .85rem; white-space: nowrap;
   }
-  .label.active { background: var(--highlight); color: #1b1400; border-color: var(--highlight); transform: scale(1.12); font-weight: 650; }
+  .label.active { background: var(--highlight); color: #1b1400; border-color: var(--highlight); font-weight: 650; }
   .label.small { font-size: .72rem; opacity: .85; }
   .label.air { background: rgba(255,255,255,.15); border-color: rgba(255,255,255,.4); font-size: .72rem; }
+  #labels.focus .label.part:not(.active) { display: none; }
+  #labels:not(.markers) .label.marker { display: none; }
+  #labels.none .label { display: none; }
   .pop {
     font-weight: 900; font-size: 1.6rem; color: var(--hot);
     text-shadow: 0 0 12px rgba(255,138,61,.8), 0 2px 0 #000;
     letter-spacing: .05em; transition: opacity .15s;
   }
-  .hideLabels .label { display: none; }
 
-  /* ---------- Smaller screens: stack panels so nothing overlaps ---------- */
-  @media (max-width: 1100px) {
-    #left { width: 18rem; bottom: 13rem; }
-    #caption { left: 1rem; right: 1rem; bottom: 1rem; }
-    #gauge { bottom: auto; top: 4rem; width: 14rem; }
-  }
+  /* ---------- Small screens ---------- */
   @media (max-width: 700px) {
-    #left { right: 1rem; width: auto; bottom: auto; max-height: 60vh; z-index: 3; }
-    #controls.collapsed { margin-right: 10.5rem; }
-    #title { margin-right: 9rem; }
-    #title h1 { font-size: 1.05rem; }
-    #title p { display: none; }
-    #controls { max-height: 45vh; }
-    #controls.collapsed > :not(#controlsHeader) { display: none; }
-    #gauge { top: 4.2rem; width: 9rem; padding: .4rem .5rem; }
-    #gauge h3, #history, #speedReadout { display: none; }
+    #title { font-size: .9rem; }
+    #gauge { width: 8.5rem; }
+    #dock .speed, #dock .sep { display: none; }
+    .pill { font-size: .75rem; padding: .25rem .45rem; }
     #captionText { font-size: .9rem; }
   }
-  #controlsHeader { display: none; }
-  @media (max-width: 700px) { #controlsHeader { display: flex; justify-content: space-between; align-items: center; padding-top: .4rem; } }
 </style>
 
 <!-- Three.js loaded straight from a CDN with an "import map" (no build step needed) -->
@@ -200,98 +175,82 @@
 <div id="labels"></div>
 
 <!-- ======================= TITLE ======================= -->
-<div id="left">
-<div id="title" class="panel">
-  <h1>How a Hydraulic Ram Pump Works</h1>
-  <p>Pumps water uphill with no electricity — just gravity, momentum and two valves.</p>
-</div>
+<h1 id="title" class="panel">How a Hydraulic Ram Pump Works</h1>
 
-<!-- ======================= CONTROLS ======================= -->
-<div id="controls" class="panel">
-  <div id="controlsHeader"><h2 style="margin:.4rem 0">Controls</h2><button id="collapseControls">Hide</button></div>
-
-  <h2>Animation</h2>
-  <div class="row">
-    <button id="playBtn" class="primary" style="min-width:6.5rem">❚❚ Pause</button>
-    <button id="stepModeBtn" title="Pause on each of the 4 stages">Step through</button>
-  </div>
-  <div class="slider">
-    <label for="speed">Speed <b id="speedVal">1.00×</b></label>
-    <input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" />
-  </div>
-
-  <h2>Try changing the setup</h2>
-  <div class="slider">
-    <label for="drop">Supply drop height <b id="dropVal">2.0 m</b></label>
-    <input id="drop" type="range" min="1" max="5" step="0.5" value="2" />
-    <div class="note">How far the water falls from the supply tank to the pump.</div>
-  </div>
-  <div class="slider">
-    <label for="lift">Delivery height <b id="liftVal">8.0 m</b></label>
-    <input id="lift" type="range" min="3" max="15" step="0.5" value="8" />
-    <div id="liftNote" class="note">How high the pump pushes water above itself.</div>
-  </div>
-  <div class="slider">
-    <label for="supplyQ">Supply flow <b id="supplyQVal">20 L/min</b></label>
-    <input id="supplyQ" type="range" min="5" max="60" step="1" value="20" />
-    <div class="note">How much water the stream feeds into the pump.</div>
-  </div>
-
-  <div id="output">
-    Estimated water delivered uphill:<br />
-    <span class="big" id="outFlow">3.0 L/min</span>
-    <div class="formula" id="outFormula"></div>
-    <div id="outExtra"></div>
-  </div>
-
-  <h2>View</h2>
-  <label class="check"><input type="checkbox" id="labelsChk" checked /> Show part labels</label>
-  <div class="row" style="margin-top:.4rem">
-    <button id="resetCam">Reset camera</button>
-    <button id="fullscreenBtn">Full screen</button>
-  </div>
-  <div class="note" style="margin-top:.6rem">
-    Drag to orbit · scroll to zoom · right-drag to pan<br />
-    Keys: <b>Space</b> play/pause · <b>← →</b> step · <b>Esc</b> leave step mode · <b>I</b> info
-  </div>
-</div>
-</div>
-
-<!-- ======================= PRESSURE GAUGE ======================= -->
-<div id="gauge" class="panel">
-  <h3>Pressure at the pump</h3>
+<!-- ======================= PRESSURE GAUGE (top right) ======================= -->
+<div id="gauge" class="panel" title="Pressure at the pump">
   <svg viewBox="0 0 200 118" aria-label="Pressure gauge">
     <g id="gaugeArcs"></g>
     <g id="gaugeTicks"></g>
     <line id="needLine" stroke="#ffc94d" stroke-width="2.5" />
-    <text id="needText" fill="#ffc94d" font-size="8" text-anchor="middle">needed to lift</text>
     <g id="needle">
       <line x1="100" y1="104" x2="100" y2="34" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" />
     </g>
     <circle cx="100" cy="104" r="6" fill="#ffffff" />
   </svg>
-  <div id="gaugeReadout">0 kPa <small>(0.0 bar)</small></div>
-  <canvas id="history"></canvas>
-  <div id="speedReadout">Drive pipe water speed: 0.0 m/s</div>
+  <div id="gaugeReadout">0 kPa</div>
 </div>
 
-<!-- ======================= CAPTION / STEP-THROUGH BAR ======================= -->
-<div id="caption" class="panel">
-  <div id="captionHead">
-    <div id="stagePills"></div>
-    <div id="stepNav">
-      <span id="stepHint"></span>
-      <button id="backBtn" title="Previous stage (←)">◀ Back</button>
-      <button id="nextBtn" title="Next stage (→)">Next ▶</button>
-    </div>
+<!-- ======================= BOTTOM: CAPTION + CONTROL DOCK ======================= -->
+<div id="bottom">
+  <div id="caption" class="panel">
+    <h3 id="captionTitle"></h3>
+    <p id="captionText"></p>
+    <p id="captionMore"></p>
   </div>
-  <h3 id="captionTitle"></h3>
-  <p id="captionText"></p>
+  <div id="dock" class="panel">
+    <button id="playBtn" class="primary" title="Play / pause (Space)">❚❚</button>
+    <label class="speed" title="Animation speed">
+      <input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Speed" />
+      <span id="speedVal">1.00×</span>
+    </label>
+    <span class="sep"></span>
+    <div id="stepNav" class="row" style="display:flex;gap:.3rem;align-items:center">
+      <button id="backBtn" title="Previous stage (←)">◀</button>
+      <div id="stagePills"></div>
+      <button id="nextBtn" title="Next stage (→)">▶</button>
+    </div>
+    <span class="sep"></span>
+    <button id="setupBtn" title="Change heights and flow">⚙ Setup</button>
+    <button id="infoToggle" title="About ram pumps (I)">ℹ Info</button>
+    <button id="fullscreenBtn" title="Full screen (F)">⛶</button>
+  </div>
 </div>
 
-<!-- ======================= INFO PANEL ======================= -->
-<button id="infoToggle" class="primary">ℹ About ram pumps</button>
-<aside id="info" class="panel" aria-hidden="true">
+<!-- ======================= SETUP DRAWER (left, hidden until opened) ======================= -->
+<aside id="setup" class="panel drawer" aria-hidden="true">
+  <div class="drawerHead"><h2>Setup</h2><button id="setupClose">✕</button></div>
+  <div class="slider">
+    <label for="drop">Supply drop height <b id="dropVal">2.0 m</b></label>
+    <input id="drop" type="range" min="1" max="5" step="0.5" value="2" />
+  </div>
+  <div class="slider">
+    <label for="lift">Delivery height <b id="liftVal">8.0 m</b></label>
+    <input id="lift" type="range" min="3" max="15" step="0.5" value="8" />
+    <div id="liftNote" class="note"></div>
+  </div>
+  <div class="slider">
+    <label for="supplyQ">Supply flow <b id="supplyQVal">20 L/min</b></label>
+    <input id="supplyQ" type="range" min="5" max="60" step="1" value="20" />
+  </div>
+  <div id="output">
+    Water delivered uphill:<br />
+    <span class="big" id="outFlow">3.0 L/min</span>
+    <div class="formula" id="outFormula"></div>
+    <div id="outExtra"></div>
+  </div>
+  <label class="check"><input type="checkbox" id="allLabelsChk" /> Label every part</label>
+  <button id="resetCam">Reset camera</button>
+  <div class="keys">
+    Drag to orbit · scroll to zoom · right-drag to pan<br />
+    <b>Space</b> play/pause · <b>← →</b> stages · <b>Esc</b> back to looping<br />
+    <b>L</b> labels · <b>I</b> info · <b>S</b> setup · <b>F</b> full screen
+  </div>
+</aside>
+
+<!-- ======================= INFO DRAWER (right, hidden until opened) ======================= -->
+<aside id="info" class="panel drawer" aria-hidden="true">
+  <div class="drawerHead"><h2>About ram pumps</h2><button id="infoClose">✕</button></div>
   <h2>What is a ram pump?</h2>
   <p>A <b>hydraulic ram pump</b> ("hydram") uses the energy of a large amount of water falling a
      <b>short</b> distance to lift a <b>small</b> amount of that water to a much <b>greater</b> height.
@@ -356,11 +315,13 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
    -----------------------------------------------------------------------------
    A real ram pump goes through this cycle about once per second. We slow it
    down to ~6 seconds so people can see each step.
-   "parts" lists which parts of the pump light up during that stage.
+   "parts" lists which parts of the pump light up (and get labels) during that stage.
+   "short" is the one-line caption; "caption" is the longer "Explain more" text.
 ============================================================================= */
 const STAGES = [
   {
-    name: '1 · Acceleration',
+    name: '1 · Water speeds up', pill: '1 Speed up',
+    short: 'Falling water rushes down the pipe and out the open waste valve, building up momentum.',
     dur: 2.6,                         // seconds (at 1× speed)
     parts: ['drive', 'waste'],
     caption: 'Water rushes down the drive pipe from the supply tank and pours out of the open waste valve. ' +
@@ -368,7 +329,8 @@ const STAGES = [
              'momentum — like a heavy truck rolling downhill.'
   },
   {
-    name: '2 · Valve slam (water hammer)',
+    name: '2 · Valve slams shut', pill: '2 Slam',
+    short: 'Fast water drags the waste valve shut. The water stops suddenly, making a big pressure spike ("water hammer").',
     dur: 1.0,
     parts: ['waste', 'drive'],
     caption: 'When the water is flowing fast enough, it drags the waste valve shut — SLAM! The whole column of ' +
@@ -376,7 +338,8 @@ const STAGES = [
              '"water hammer", and a pressure wave races back up the pipe (the orange ring).'
   },
   {
-    name: '3 · Delivery',
+    name: '3 · Water forced into the chamber', pill: '3 Deliver',
+    short: 'The pressure spike pushes the delivery valve open. Water rushes in and squeezes the air.',
     dur: 1.0,
     parts: ['delivery', 'chamber'],
     caption: 'The pressure spike is higher than the pressure in the air chamber, so it forces the delivery check ' +
@@ -384,7 +347,8 @@ const STAGES = [
              'pushing down on a spring.'
   },
   {
-    name: '4 · Recoil & reset',
+    name: '4 · Air pushes water uphill', pill: '4 Recoil',
+    short: 'The delivery valve shuts and the squeezed air pushes water up to the high tank. The waste valve reopens, and it all repeats.',
     dur: 1.6,
     parts: ['chamber', 'deliveryPipe', 'waste'],
     caption: 'The water column bounces back a little, the pressure drops, and the delivery valve snaps shut so ' +
@@ -526,9 +490,8 @@ controls.addEventListener('start', () => { userMovedCamera = true; });
 // Place the camera so the whole setup (both tanks, full height) fits in the free part of the screen.
 function resetCamera() {
   const w = window.innerWidth, h = window.innerHeight;
-  const wide = w > 1100;
-  const freeW = wide ? (w - $('left').getBoundingClientRect().right - $('gauge').offsetWidth - 40) / w : 1;
-  const freeH = (h - $('caption').offsetHeight - 40) / h;
+  const freeW = 0.94;
+  const freeH = (h - $('bottom').offsetHeight - $('gauge').offsetHeight * 0.5 - 48) / h;
   const halfWidth = 13.5;                              // from the left tank to the "lift" marker (m)
   const height = PUMP_Y + state.liftH + 2.5;           // floor to the top of the delivery tank (m)
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -542,20 +505,13 @@ function resetCamera() {
   userMovedCamera = false;
 }
 
-/* The side panels cover part of the screen, so shift the 3D picture to be centred in the
-   free space between them (setViewOffset moves the "window" the camera renders through). */
+/* The caption and control dock cover the bottom of the screen, so shift the 3D picture up to be
+   centred in the space above them (setViewOffset moves the "window" the camera renders through). */
 function fitView() {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h;
-  if (w > 1100) {
-    const left = document.getElementById('left').getBoundingClientRect().right;
-    const right = document.getElementById('gauge').getBoundingClientRect().width;
-    const bottom = document.getElementById('caption').getBoundingClientRect().height;
-    const dx = (left - right) / 2;          // move picture right by half the difference
-    camera.setViewOffset(w, h, -dx, bottom * 0.5, w, h);
-  } else {
-    camera.clearViewOffset();
-  }
+  const bottom = document.getElementById('bottom').offsetHeight + 16;
+  camera.setViewOffset(w, h, 0, bottom * 0.5, w, h);
   camera.updateProjectionMatrix();
 }
 
@@ -675,7 +631,7 @@ function addLabel(group, text, pos, key, cls = '') {
   const obj = new CSS2DObject(div);
   obj.position.copy(pos);
   group.add(obj);
-  if (key) (labelEls[key] ||= []).push(div);
+  if (key) { (labelEls[key] ||= []).push(div); div.classList.add('part'); }
   return obj;
 }
 
@@ -746,7 +702,7 @@ function buildScene() {
 
   /* ---- Supply tank (left, raised) ---- */
   makeTank(group, supplyX, supplyBottom, supplyR, supplyHt, 'supply', 1.2 / (supplyHt - 0.1));
-  addLabel(group, 'Supply tank (fed by a stream)', V(supplyX, supplyBottom + supplyHt + 0.7), 'supply');
+  addLabel(group, 'Supply tank', V(supplyX, supplyBottom + supplyHt + 0.7), 'supply');
 
   /* ---- Drive pipe (long, downhill) ---- */
   const drivePts = [V(supplyX + supplyR, outletY), V(supplyX + supplyR + 0.6, outletY), V(-2.4, PUMP_Y), V(-2.0, PUMP_Y)];
@@ -802,7 +758,7 @@ function buildScene() {
   const poppet = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 28), solidMat('delivery', 0x3fcf8e, 0.4, 0.2));
   poppet.position.set(DX, dSeatY + 0.03, 0);
   group.add(poppet);
-  addLabel(group, 'Delivery check valve', V(DX + 2.3, PUMP_Y + 0.35), 'delivery');
+  addLabel(group, 'Delivery valve', V(DX + 2.0, PUMP_Y + 0.35), 'delivery');
 
   /* ---- Air chamber: clear capped cylinder with water at the bottom and air at the top ---- */
   group.add(cylinderBetween(V(DX, CB), V(DX, CB + CH), CR, glassMat('chamber', 0xe8f3ff, 0.2)));
@@ -835,7 +791,7 @@ function buildScene() {
 
   /* ---- Delivery tank (right, high up) ---- */
   const deliverWater = makeTank(group, deliverX, deliverBottom, deliverR, deliverHt, 'deliverTank', state.tankLevel);
-  addLabel(group, 'Delivery tank (high up)', V(deliverX, deliverTop + 1.4), 'deliverTank');
+  addLabel(group, 'High tank', V(deliverX, deliverTop + 1.4), 'deliverTank');
 
   /* ---- Height markers: dashed lines showing drop height and delivery height ---- */
   const dashMat = new THREE.LineDashedMaterial({ color: 0x8fb6e8, dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: 0.7 });
@@ -843,11 +799,11 @@ function buildScene() {
   dashed(V(supplyX - 2.5, PUMP_Y, -1.6), V(supplyX - 2.5, supplySurface, -1.6));
   dashed(V(supplyX - 3, supplySurface, -1.6), V(supplyX + 1.5, supplySurface, -1.6));
   dashed(V(supplyX - 3, PUMP_Y, -1.6), V(-1, PUMP_Y, -1.6));
-  addLabel(group, `drop ${state.dropH.toFixed(1)} m`, V(supplyX - 2.5, (PUMP_Y + supplySurface) / 2, -1.6), null, 'small');
+  addLabel(group, `drop ${state.dropH.toFixed(1)} m`, V(supplyX - 2.5, (PUMP_Y + supplySurface) / 2, -1.6), null, 'small marker');
   dashed(V(deliverX + 3, PUMP_Y, -1.6), V(deliverX + 3, deliverTop, -1.6));
   dashed(V(deliverX - 1.5, deliverTop, -1.6), V(deliverX + 3.5, deliverTop, -1.6));
   dashed(V(3, PUMP_Y, -1.6), V(deliverX + 3.5, PUMP_Y, -1.6));
-  addLabel(group, `lift ${state.liftH.toFixed(1)} m`, V(deliverX + 3, (PUMP_Y + deliverTop) / 2, -1.6), null, 'small');
+  addLabel(group, `lift ${state.liftH.toFixed(1)} m`, V(deliverX + 3, (PUMP_Y + deliverTop) / 2, -1.6), null, 'small marker');
 
   // Pop-up "SLAM!" text near the waste valve
   const popDiv = document.createElement('div');
@@ -868,6 +824,7 @@ function buildScene() {
     deliverWater, deliverHt, popDiv, CB, CH, DX, WX, wHousingTop, driveR
   };
   applyLabelVisibility();
+  lastStage = -1;   // new labels: re-apply the "active" highlight on the next frame
 }
 
 /* =============================================================================
@@ -1028,13 +985,13 @@ const $ = id => document.getElementById(id);
 // Stage pills (clickable): jump straight to a stage in step mode
 STAGES.forEach((s, i) => {
   const b = document.createElement('button');
-  b.className = 'pill'; b.textContent = s.name;
-  b.onclick = () => enterStep(i);
+  b.className = 'pill'; b.textContent = s.pill; b.title = s.name;
+  b.onclick = () => (state.stepMode && state.stepIndex === i) ? exitStep() : enterStep(i);
   $('stagePills').appendChild(b);
 });
 
 function updatePlayButton() {
-  $('playBtn').textContent = state.playing ? '❚❚ Pause' : '▶ Play';
+  $('playBtn').textContent = state.playing ? '❚❚' : '▶';
 }
 function setPlaying(on) { state.playing = on; updatePlayButton(); }
 
@@ -1052,13 +1009,12 @@ function exitStep() {
   updateStepUI();
 }
 function updateStepUI() {
-  $('stepModeBtn').classList.toggle('on', state.stepMode);
-  $('stepModeBtn').textContent = state.stepMode ? 'Exit step mode' : 'Step through';
-  $('stepHint').textContent = state.stepMode ? `Stage ${state.stepIndex + 1} of 4 (replaying)` : 'Step through:';
+  // In step mode the chosen stage replays; clicking its pill again (or Esc) goes back to looping
+  $('stepNav').classList.toggle('stepping', state.stepMode);
+  $('stagePills').title = state.stepMode ? 'Replaying one stage. Press Esc to loop the whole cycle.' : '';
 }
 
 $('playBtn').onclick = () => setPlaying(!state.playing);
-$('stepModeBtn').onclick = () => state.stepMode ? exitStep() : enterStep(stageAt(state.ct).i);
 $('nextBtn').onclick = () => enterStep(state.stepMode ? state.stepIndex + 1 : stageAt(state.ct).i + 1);
 $('backBtn').onclick = () => enterStep(state.stepMode ? state.stepIndex - 1 : stageAt(state.ct).i - 1);
 
@@ -1083,7 +1039,7 @@ function onSetupChange(changed) {
     note.textContent = 'The delivery tank must be higher than the drop — otherwise water would just flow there by itself!';
     note.classList.add('warn');
   } else {
-    note.textContent = 'How high the pump pushes water above itself.';
+    note.textContent = '';
     note.classList.remove('warn');
   }
   $('dropVal').textContent = state.dropH.toFixed(1) + ' m';
@@ -1122,29 +1078,55 @@ function updateOutput() {
     `Out ÷ in = ${(pOut / pIn * 100).toFixed(0)}% — the pump never gives out more energy than goes in.`;
 }
 
-// Labels on/off
+/* Labels have three modes:
+   "focus" (default) — only the parts that matter in the current stage are labelled
+   "all"             — every part is labelled (plus the height markers)
+   "none"            — no labels at all (press L to cycle) */
+let labelMode = 'focus';
 function applyLabelVisibility() {
-  document.getElementById('labels').classList.toggle('hideLabels', !$('labelsChk').checked);
+  const el = document.getElementById('labels');
+  el.classList.toggle('focus', labelMode === 'focus');
+  el.classList.toggle('none', labelMode === 'none');
+  // height markers appear when every part is labelled, or while the setup drawer is open
+  el.classList.toggle('markers', labelMode === 'all' || $('setup').classList.contains('open'));
+  $('allLabelsChk').checked = labelMode === 'all';
 }
-$('labelsChk').onchange = applyLabelVisibility;
+$('allLabelsChk').onchange = e => { labelMode = e.target.checked ? 'all' : 'focus'; applyLabelVisibility(); };
+function cycleLabels() {
+  labelMode = { focus: 'all', all: 'none', none: 'focus' }[labelMode];
+  applyLabelVisibility();
+}
 
 $('resetCam').onclick = resetCamera;
 $('fullscreenBtn').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.();
 };
-$('collapseControls').onclick = () => {
-  const c = $('controls').classList.toggle('collapsed');
-  $('collapseControls').textContent = c ? 'Show' : 'Hide';
-};
-
-// Info panel open/close
-function toggleInfo(force) {
-  const open = $('info').classList.toggle('open', force);
-  $('info').setAttribute('aria-hidden', !open);
-  $('infoToggle').textContent = open ? '✕ Close' : 'ℹ About ram pumps';
+// Drawers (setup on the left, info on the right) slide in only when asked for
+function toggleDrawer(id, force) {
+  const open = $(id).classList.toggle('open', force);
+  $(id).setAttribute('aria-hidden', !open);
+  $(id === 'info' ? 'infoToggle' : 'setupBtn').classList.toggle('on', open);
+  applyLabelVisibility();
 }
+const toggleInfo = force => toggleDrawer('info', force);
 $('infoToggle').onclick = () => toggleInfo();
+$('infoClose').onclick = () => toggleInfo(false);
+$('setupBtn').onclick = () => toggleDrawer('setup');
+$('setupClose').onclick = () => toggleDrawer('setup', false);
+
+// "Explain more" link under the one-line caption
+function setCaption(i) {
+  $('captionTitle').textContent = STAGES[i].name;
+  $('captionText').innerHTML = STAGES[i].short + ' <button id="moreBtn">' +
+    ($('caption').classList.contains('expanded') ? 'less' : 'explain more') + '</button>';
+  $('captionMore').textContent = STAGES[i].caption;
+  $('moreBtn').onclick = () => {
+    $('caption').classList.toggle('expanded');
+    setCaption(i);
+    fitView();
+  };
+}
 
 // Keyboard shortcuts — handy when presenting
 window.addEventListener('keydown', e => {
@@ -1152,9 +1134,14 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!state.playing); }
   else if (e.key === 'ArrowRight') $('nextBtn').click();
   else if (e.key === 'ArrowLeft') $('backBtn').click();
-  else if (e.key === 'Escape') { if ($('info').classList.contains('open')) toggleInfo(false); else exitStep(); }
+  else if (e.key === 'Escape') {
+    if ($('info').classList.contains('open')) toggleInfo(false);
+    else if ($('setup').classList.contains('open')) toggleDrawer('setup', false);
+    else exitStep();
+  }
+  else if (e.key === 's' || e.key === 'S') toggleDrawer('setup');
   else if (e.key === 'i' || e.key === 'I') toggleInfo();
-  else if (e.key === 'l' || e.key === 'L') { $('labelsChk').checked = !$('labelsChk').checked; applyLabelVisibility(); }
+  else if (e.key === 'l' || e.key === 'L') cycleLabels();
   else if (e.key === 'f' || e.key === 'F') $('fullscreenBtn').click();
 });
 
@@ -1186,30 +1173,9 @@ function buildGauge() {
   }
   ticks += `<text x="100" y="80" fill="#93a6c4" font-size="8" text-anchor="middle">kPa</text>`;
   $('gaugeTicks').innerHTML = ticks;
-  const [ax, ay] = gaugePoint(nf, GR + 7), [bx, by] = gaugePoint(nf, GR - 7), [tx, ty] = gaugePoint(nf, GR + 14);
+  // yellow tick = pressure needed to push water up to the high tank
+  const [ax, ay] = gaugePoint(nf, GR + 7), [bx, by] = gaugePoint(nf, GR - 7);
   $('needLine').setAttribute('x1', ax); $('needLine').setAttribute('y1', ay); $('needLine').setAttribute('x2', bx); $('needLine').setAttribute('y2', by);
-  $('needText').setAttribute('x', Math.min(170, Math.max(30, tx))); $('needText').setAttribute('y', Math.max(8, ty));
-}
-
-// Little scrolling chart of recent pressure, so you can see the spikes repeat
-const hist = $('history'), hctx = hist.getContext('2d');
-const HIST_N = 240, histData = new Float32Array(HIST_N);
-let histHead = 0;
-function drawHistory() {
-  const w = hist.clientWidth, h = hist.clientHeight, dpr = Math.min(window.devicePixelRatio, 2);
-  if (hist.width !== Math.round(w * dpr)) { hist.width = Math.round(w * dpr); hist.height = Math.round(h * dpr); }
-  hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  hctx.clearRect(0, 0, w, h);
-  const needY = h - (G * state.liftH / gaugeMax) * (h - 4) - 2;
-  hctx.strokeStyle = 'rgba(255,201,77,.6)'; hctx.setLineDash([4, 3]); hctx.lineWidth = 1;
-  hctx.beginPath(); hctx.moveTo(0, needY); hctx.lineTo(w, needY); hctx.stroke(); hctx.setLineDash([]);
-  hctx.strokeStyle = '#ff9a55'; hctx.lineWidth = 1.6; hctx.beginPath();
-  for (let k = 0; k < HIST_N; k++) {
-    const val = histData[(histHead + k) % HIST_N];
-    const x = k / (HIST_N - 1) * w, y = h - clamp01(val / gaugeMax) * (h - 4) - 2;
-    k ? hctx.lineTo(x, y) : hctx.moveTo(x, y);
-  }
-  hctx.stroke();
 }
 
 /* =============================================================================
@@ -1218,7 +1184,6 @@ function drawHistory() {
 const clock = new THREE.Clock();
 let shownGauge = 0;          // the needle eases toward the real value (looks like a real gauge)
 let lastStage = -1;
-let tankFullTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -1314,10 +1279,9 @@ function animate() {
   if (dt > 0) {
     state.tankLevel += qOut * c.outFlow * 0.0028 * dt;
     state.delivered += qOut / 60 * dt;
-    if (state.tankLevel > 0.92) { state.tankLevel = 0.15; tankFullTimer = 2.5; }  // empty it so the demo can loop
+    if (state.tankLevel > 0.92) state.tankLevel = 0.15;   // empty it so the demo can keep looping
   }
   B.deliverWater.scale.y = Math.max(0.01, state.tankLevel * (B.deliverHt - 0.1));
-  if (tankFullTimer > 0) tankFullTimer -= realDt;
 
   // --- 6. Highlight the parts that matter in this stage ---
   const active = STAGES[c.stage].parts;
@@ -1333,8 +1297,7 @@ function animate() {
   if (c.stage !== lastStage) {
     for (const key in labelEls) for (const el of labelEls[key]) el.classList.toggle('active', active.includes(key));
     document.querySelectorAll('.pill').forEach((p, i) => p.classList.toggle('active', i === c.stage));
-    $('captionTitle').textContent = STAGES[c.stage].name;
-    $('captionText').textContent = STAGES[c.stage].caption;
+    setCaption(c.stage);
     lastStage = c.stage;
   }
 
@@ -1342,13 +1305,7 @@ function animate() {
   shownGauge += (c.pressure - shownGauge) * Math.min(1, realDt * 18);
   const frac = clamp01(shownGauge / gaugeMax);
   $('needle').setAttribute('transform', `rotate(${(-90 + 180 * frac).toFixed(2)} ${GCX} ${GCY})`);
-  $('gaugeReadout').innerHTML = `${Math.round(shownGauge)} kPa <small>(${(shownGauge / 100).toFixed(2)} bar)</small>`;
-  if (dt > 0) { histData[histHead] = c.pressure; histHead = (histHead + 1) % HIST_N; }
-  drawHistory();
-  const realV = c.v * 0.5 * Math.sqrt(2 * G * state.dropH);   // rough real-world drive speed (m/s)
-  $('speedReadout').textContent = tankFullTimer > 0
-    ? 'Delivery tank full! (emptied so the demo keeps going)'
-    : `Drive water speed: ${realV.toFixed(1)} m/s · delivered so far: ${state.delivered.toFixed(1)} L`;
+  $('gaugeReadout').innerHTML = `${Math.round(shownGauge)} kPa <small>pressure</small>`;
 
   // --- 8. Draw ---
   controls.update();
@@ -1367,7 +1324,6 @@ window.addEventListener('resize', () => {
 buildScene();
 onSetupChange();
 updateStepUI();
-if (window.innerWidth <= 700) $('collapseControls').click();   // phones: start with controls tucked away
 fitView();
 resetCamera();
 animate();
