@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hydraulic Ram Pump</title>
+<!--
+  ============================================================================
+   HYDRAULIC RAM PUMP — interactive 3D science fair demo
+  ============================================================================
+   How this file is organised (top to bottom):
+     1. CSS ............ the look of the on-screen panels (HUD)
+     2. HTML ........... the panels: controls, caption bar, gauge, info panel
+     3. JavaScript:
+        a. SETTINGS ...... the 4 stages, their timing and captions
+        b. PHYSICS MODEL . computeCycle(): "what is happening at time t?"
+        c. SCENE BUILD ... tanks, pipes, valves, air chamber, labels
+        d. PARTICLES ..... the blue water dots
+        e. UI ............ buttons, sliders, gauge, keyboard shortcuts
+        f. ANIMATE LOOP .. runs ~60 times per second and updates everything
+
+   It uses Three.js (a 3D library) loaded from a CDN, so the computer needs an
+   internet connection the first time the page is opened.
+  ============================================================================
+-->
+<style>
+  /* ---------- Colour palette (CSS variables so it's easy to restyle) ---------- */
+  :root {
+    --bg: #0b1220;
+    --panel: rgba(13, 22, 38, 0.84);
+    --panel-border: rgba(140, 190, 255, 0.22);
+    --text: #e6eefc;
+    --muted: #93a6c4;
+    --accent: #5ab8ff;      /* water blue */
+    --hot: #ff8a3d;         /* pressure orange */
+    --highlight: #ffc94d;   /* active-part yellow */
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    /* Font grows with the screen so it stays readable on a projector */
+    font-size: clamp(13px, 0.55vw + 8px, 21px);
+  }
+  #scene { position: fixed; inset: 0; }
+  #scene canvas { display: block; }
+  /* The label layer sits on top of the 3D canvas but lets mouse clicks pass through */
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 8px 30px rgba(0,0,0,.35);
+  }
+
+  /* ---------- Title ---------- */
+  #left { position: fixed; top: 1rem; left: 1rem; bottom: 1rem; width: 22rem; display: flex; flex-direction: column; gap: .7rem; pointer-events: none; }
+  #left > * { pointer-events: auto; }
+  #title { padding: .7rem 1rem; flex: none; }
+  #title h1 { margin: 0; font-size: 1.35rem; letter-spacing: .01em; }
+  #title p  { margin: .25rem 0 0; color: var(--muted); font-size: .85rem; }
+
+  /* ---------- Left control panel ---------- */
+  #controls { overflow-y: auto; min-height: 0; flex: 0 1 auto; padding: .4rem 1rem 1rem; }
+  #controls h2 {
+    font-size: .72rem; text-transform: uppercase; letter-spacing: .12em;
+    color: var(--muted); margin: .9rem 0 .45rem;
+  }
+  .row { display: flex; gap: .5rem; align-items: center; }
+  button {
+    font: inherit; font-size: .9rem; color: var(--text); cursor: pointer;
+    background: rgba(90, 184, 255, .12); border: 1px solid rgba(90,184,255,.4);
+    border-radius: 8px; padding: .45rem .8rem; transition: background .15s;
+  }
+  button:hover { background: rgba(90,184,255,.26); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: #04121f; border-color: var(--accent); font-weight: 650; }
+  button.primary:hover { background: #7cc8ff; }
+  button.on { background: var(--highlight); color: #1b1400; border-color: var(--highlight); }
+
+  .slider { margin: .55rem 0 .7rem; }
+  .slider label { display: flex; justify-content: space-between; font-size: .88rem; margin-bottom: .2rem; }
+  .slider label b { color: var(--accent); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .note { font-size: .75rem; color: var(--muted); margin-top: .1rem; min-height: 1em; }
+  .note.warn { color: var(--hot); }
+
+  #output {
+    background: rgba(90,184,255,.08); border: 1px solid rgba(90,184,255,.25);
+    border-radius: 10px; padding: .65rem .75rem; font-size: .85rem; line-height: 1.45;
+  }
+  #output .big { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+  #output .formula { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .78rem; color: var(--muted); }
+  .check { display: flex; gap: .45rem; align-items: center; font-size: .88rem; margin: .3rem 0; cursor: pointer; }
+
+  /* ---------- Pressure gauge (bottom right) ---------- */
+  #gauge { position: fixed; right: 1rem; bottom: 1rem; width: 17rem; padding: .6rem .8rem .7rem; }
+  #gauge h3 { margin: 0 0 .2rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+  #gauge svg { width: 100%; display: block; }
+  #gaugeReadout { text-align: center; font-variant-numeric: tabular-nums; font-size: 1.05rem; font-weight: 650; margin-top: -.2rem; }
+  #gaugeReadout small { color: var(--muted); font-weight: 400; font-size: .75rem; }
+  #history { width: 100%; height: 3rem; display: block; margin-top: .35rem; border-radius: 6px; background: rgba(255,255,255,.03); }
+  #speedReadout { font-size: .78rem; color: var(--muted); text-align: center; margin-top: .3rem; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Caption bar (bottom centre) ---------- */
+  #caption {
+    position: fixed; bottom: 1rem; left: 24rem; right: 19.5rem;
+    padding: .75rem 1rem .85rem; min-height: 7.5rem;
+  }
+  #stagePills { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .pill {
+    font-size: .78rem; padding: .25rem .65rem; border-radius: 99px;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: var(--muted);
+  }
+  .pill.active { background: var(--highlight); color: #1b1400; border-color: var(--highlight); font-weight: 650; }
+  #captionTitle { margin: 0; font-size: 1.2rem; }
+  #captionText { margin: .3rem 0 0; font-size: .98rem; line-height: 1.45; color: #d6e2f7; }
+  #captionHead { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .5rem; }
+  #stepNav { display: flex; gap: .4rem; align-items: center; }
+  #stepNav span { font-size: .75rem; color: var(--muted); margin-right: .2rem; }
+
+  /* ---------- Info panel (slides in from the right) ---------- */
+  #infoToggle { position: fixed; top: 1rem; right: 1rem; z-index: 5; }
+  #info {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(30rem, 92vw);
+    padding: 4rem 1.4rem 1.5rem; overflow-y: auto; z-index: 4;
+    border-radius: var(--radius) 0 0 var(--radius);
+    transform: translateX(105%); transition: transform .35s ease;
+    line-height: 1.55; font-size: .95rem;
+  }
+  #info.open { transform: none; }
+  #info h2 { font-size: 1.25rem; margin: 1.3rem 0 .4rem; color: var(--accent); }
+  #info h2:first-child { margin-top: 0; }
+  #info .eq {
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem;
+    background: rgba(255,255,255,.05); border-left: 3px solid var(--accent);
+    padding: .45rem .7rem; border-radius: 4px; margin: .5rem 0;
+  }
+  #info ul { padding-left: 1.2rem; margin: .3rem 0; }
+  #info li { margin: .25rem 0; }
+  #energyBox { background: rgba(255,201,77,.08); border: 1px solid rgba(255,201,77,.3); border-radius: 8px; padding: .6rem .8rem; }
+
+  /* ---------- Floating 3D labels ---------- */
+  .label {
+    background: rgba(10, 18, 32, .82); color: #e6eefc;
+    border: 1px solid rgba(140,190,255,.4); border-radius: 6px;
+    padding: .18em .55em; font-size: .82rem; white-space: nowrap;
+    transition: background .2s, color .2s, transform .2s;
+  }
+  .label.active { background: var(--highlight); color: #1b1400; border-color: var(--highlight); transform: scale(1.12); font-weight: 650; }
+  .label.small { font-size: .72rem; opacity: .85; }
+  .label.air { background: rgba(255,255,255,.15); border-color: rgba(255,255,255,.4); font-size: .72rem; }
+  .pop {
+    font-weight: 900; font-size: 1.6rem; color: var(--hot);
+    text-shadow: 0 0 12px rgba(255,138,61,.8), 0 2px 0 #000;
+    letter-spacing: .05em; transition: opacity .15s;
+  }
+  .hideLabels .label { display: none; }
+
+  /* ---------- Smaller screens: stack panels so nothing overlaps ---------- */
+  @media (max-width: 1100px) {
+    #left { width: 18rem; bottom: 13rem; }
+    #caption { left: 1rem; right: 1rem; bottom: 1rem; }
+    #gauge { bottom: auto; top: 4rem; width: 14rem; }
+  }
+  @media (max-width: 700px) {
+    #left { right: 1rem; width: auto; bottom: auto; max-height: 60vh; z-index: 3; }
+    #controls.collapsed { margin-right: 10.5rem; }
+    #title { margin-right: 9rem; }
+    #title h1 { font-size: 1.05rem; }
+    #title p { display: none; }
+    #controls { max-height: 45vh; }
+    #controls.collapsed > :not(#controlsHeader) { display: none; }
+    #gauge { top: 4.2rem; width: 9rem; padding: .4rem .5rem; }
+    #gauge h3, #history, #speedReadout { display: none; }
+    #captionText { font-size: .9rem; }
+  }
+  #controlsHeader { display: none; }
+  @media (max-width: 700px) { #controlsHeader { display: flex; justify-content: space-between; align-items: center; padding-top: .4rem; } }
+</style>
+
+<!-- Three.js loaded straight from a CDN with an "import map" (no build step needed) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="scene"></div>
+<div id="labels"></div>
+
+<!-- ======================= TITLE ======================= -->
+<div id="left">
+<div id="title" class="panel">
+  <h1>How a Hydraulic Ram Pump Works</h1>
+  <p>Pumps water uphill with no electricity — just gravity, momentum and two valves.</p>
+</div>
+
+<!-- ======================= CONTROLS ======================= -->
+<div id="controls" class="panel">
+  <div id="controlsHeader"><h2 style="margin:.4rem 0">Controls</h2><button id="collapseControls">Hide</button></div>
+
+  <h2>Animation</h2>
+  <div class="row">
+    <button id="playBtn" class="primary" style="min-width:6.5rem">❚❚ Pause</button>
+    <button id="stepModeBtn" title="Pause on each of the 4 stages">Step through</button>
+  </div>
+  <div class="slider">
+    <label for="speed">Speed <b id="speedVal">1.00×</b></label>
+    <input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" />
+  </div>
+
+  <h2>Try changing the setup</h2>
+  <div class="slider">
+    <label for="drop">Supply drop height <b id="dropVal">2.0 m</b></label>
+    <input id="drop" type="range" min="1" max="5" step="0.5" value="2" />
+    <div class="note">How far the water falls from the supply tank to the pump.</div>
+  </div>
+  <div class="slider">
+    <label for="lift">Delivery height <b id="liftVal">8.0 m</b></label>
+    <input id="lift" type="range" min="3" max="15" step="0.5" value="8" />
+    <div id="liftNote" class="note">How high the pump pushes water above itself.</div>
+  </div>
+  <div class="slider">
+    <label for="supplyQ">Supply flow <b id="supplyQVal">20 L/min</b></label>
+    <input id="supplyQ" type="range" min="5" max="60" step="1" value="20" />
+    <div class="note">How much water the stream feeds into the pump.</div>
+  </div>
+
+  <div id="output">
+    Estimated water delivered uphill:<br />
+    <span class="big" id="outFlow">3.0 L/min</span>
+    <div class="formula" id="outFormula"></div>
+    <div id="outExtra"></div>
+  </div>
+
+  <h2>View</h2>
+  <label class="check"><input type="checkbox" id="labelsChk" checked /> Show part labels</label>
+  <div class="row" style="margin-top:.4rem">
+    <button id="resetCam">Reset camera</button>
+    <button id="fullscreenBtn">Full screen</button>
+  </div>
+  <div class="note" style="margin-top:.6rem">
+    Drag to orbit · scroll to zoom · right-drag to pan<br />
+    Keys: <b>Space</b> play/pause · <b>← →</b> step · <b>Esc</b> leave step mode · <b>I</b> info
+  </div>
+</div>
+</div>
+
+<!-- ======================= PRESSURE GAUGE ======================= -->
+<div id="gauge" class="panel">
+  <h3>Pressure at the pump</h3>
+  <svg viewBox="0 0 200 118" aria-label="Pressure gauge">
+    <g id="gaugeArcs"></g>
+    <g id="gaugeTicks"></g>
+    <line id="needLine" stroke="#ffc94d" stroke-width="2.5" />
+    <text id="needText" fill="#ffc94d" font-size="8" text-anchor="middle">needed to lift</text>
+    <g id="needle">
+      <line x1="100" y1="104" x2="100" y2="34" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" />
+    </g>
+    <circle cx="100" cy="104" r="6" fill="#ffffff" />
+  </svg>
+  <div id="gaugeReadout">0 kPa <small>(0.0 bar)</small></div>
+  <canvas id="history"></canvas>
+  <div id="speedReadout">Drive pipe water speed: 0.0 m/s</div>
+</div>
+
+<!-- ======================= CAPTION / STEP-THROUGH BAR ======================= -->
+<div id="caption" class="panel">
+  <div id="captionHead">
+    <div id="stagePills"></div>
+    <div id="stepNav">
+      <span id="stepHint"></span>
+      <button id="backBtn" title="Previous stage (←)">◀ Back</button>
+      <button id="nextBtn" title="Next stage (→)">Next ▶</button>
+    </div>
+  </div>
+  <h3 id="captionTitle"></h3>
+  <p id="captionText"></p>
+</div>
+
+<!-- ======================= INFO PANEL ======================= -->
+<button id="infoToggle" class="primary">ℹ About ram pumps</button>
+<aside id="info" class="panel" aria-hidden="true">
+  <h2>What is a ram pump?</h2>
+  <p>A <b>hydraulic ram pump</b> ("hydram") uses the energy of a large amount of water falling a
+     <b>short</b> distance to lift a <b>small</b> amount of that water to a much <b>greater</b> height.
+     It needs no electricity or fuel. Its only moving parts are two valves, so it can run day and night
+     for years with almost no maintenance.</p>
+  <p>The idea is over 200 years old: John Whitehurst built a hand-operated version in 1772, and
+     Joseph Michel Montgolfier (yes — one of the hot-air balloon brothers) invented the self-running
+     version in 1796.</p>
+
+  <h2>The physics</h2>
+  <p><b>1. Momentum.</b> Water flowing down the drive pipe has mass and speed, so it has momentum
+     (<i>p = m × v</i>). A long pipe full of moving water is heavy — stopping it suddenly takes a big force.</p>
+  <p><b>2. Water hammer.</b> When the waste valve slams shut, the moving water stops in a fraction of a
+     second. That huge force on a small area makes a pressure spike — the same "bang" you sometimes hear
+     in house pipes when a tap is shut quickly. The size of the spike is given by the Joukowsky equation:</p>
+  <div class="eq">ΔP = ρ × a × Δv<br />(ρ = water density, a = speed of the pressure wave in the pipe, Δv = change in water speed)</div>
+  <p><b>3. Pressure.</b> Because the spike is higher than the pressure in the air chamber, it pushes the
+     delivery valve open. The trapped air works like a spring: it gets squeezed, then pushes back,
+     turning sharp pulses into a smooth, steady flow up the delivery pipe.</p>
+  <p><b>4. Energy conservation.</b> A ram pump can't create energy. It <b>trades</b> a lot of water at a
+     low height for a little water at a high height. Ideally:</p>
+  <div class="eq">flow in × drop height = flow out × lift height</div>
+  <p>Real pumps lose some energy to friction and the spilled waste water, so they're about 50–70% efficient.
+     That's where the rule of thumb in the demo comes from:</p>
+  <div class="eq">delivered flow ≈ supply flow × (drop ÷ lift) × 0.6</div>
+  <div id="energyBox"></div>
+
+  <h2>Real-world uses</h2>
+  <ul>
+    <li><b>Farms and ranches</b> — filling livestock troughs and irrigation tanks on hills above a stream.</li>
+    <li><b>Off-grid villages</b> — bringing drinking water up from a river to homes on a hillside, in places
+        with no power grid (used in Nepal, the Philippines, Africa and South America).</li>
+    <li><b>Gardens and cabins</b> — a simple, quiet pump that runs 24/7 for free.</li>
+    <li><b>No electricity needed</b> — no fuel, no motor, no carbon emissions; just a steady "clack…clack"
+        about once a second.</li>
+  </ul>
+  <h2>Limits</h2>
+  <ul>
+    <li>Needs a stream or spring with at least ~1 m of fall.</li>
+    <li>Most of the water (often 80–90%) flows out of the waste valve — it returns to the stream, so nothing is really "wasted".</li>
+    <li>The higher you lift, the less water you get.</li>
+  </ul>
+</aside>
+
+<!-- Shown only if the 3D library can't be downloaded (e.g. no internet connection) -->
+<div id="loadError" class="panel" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);padding:1.2rem 1.5rem;max-width:30rem;z-index:10">
+  <b>The 3D library didn't load.</b><br />This page downloads Three.js from the internet (cdn.jsdelivr.net).
+  Check the Wi-Fi connection and reload the page.
+</div>
+<script>
+  // If the 3D code hasn't started after 8 seconds, show the message above.
+  setTimeout(() => { if (!window.__ramPumpStarted) document.getElementById('loadError').style.display = 'block'; }, 8000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+/* =============================================================================
+   a. SETTINGS — the four stages of one pump cycle
+   -----------------------------------------------------------------------------
+   A real ram pump goes through this cycle about once per second. We slow it
+   down to ~6 seconds so people can see each step.
+   "parts" lists which parts of the pump light up during that stage.
+============================================================================= */
+const STAGES = [
+  {
+    name: '1 · Acceleration',
+    dur: 2.6,                         // seconds (at 1× speed)
+    parts: ['drive', 'waste'],
+    caption: 'Water rushes down the drive pipe from the supply tank and pours out of the open waste valve. ' +
+             'Gravity keeps speeding it up (watch the dots turn from blue to white). The moving water is building up ' +
+             'momentum — like a heavy truck rolling downhill.'
+  },
+  {
+    name: '2 · Valve slam (water hammer)',
+    dur: 1.0,
+    parts: ['waste', 'drive'],
+    caption: 'When the water is flowing fast enough, it drags the waste valve shut — SLAM! The whole column of ' +
+             'water in the pipe has to stop almost instantly. Its momentum turns into a huge pressure spike called ' +
+             '"water hammer", and a pressure wave races back up the pipe (the orange ring).'
+  },
+  {
+    name: '3 · Delivery',
+    dur: 1.0,
+    parts: ['delivery', 'chamber'],
+    caption: 'The pressure spike is higher than the pressure in the air chamber, so it forces the delivery check ' +
+             'valve open. A burst of water squeezes into the chamber and compresses the trapped air, like ' +
+             'pushing down on a spring.'
+  },
+  {
+    name: '4 · Recoil & reset',
+    dur: 1.6,
+    parts: ['chamber', 'deliveryPipe', 'waste'],
+    caption: 'The water column bounces back a little, the pressure drops, and the delivery valve snaps shut so ' +
+             'water can\'t leak back. The squeezed air pushes back, sending water steadily up the delivery pipe. ' +
+             'With the pressure gone, the waste valve falls open again and the cycle repeats.'
+  }
+];
+const CYCLE = STAGES.reduce((sum, s) => sum + s.dur, 0);   // total cycle length (s)
+const STAGE_START = [];                                      // when each stage begins
+{ let t = 0; for (const s of STAGES) { STAGE_START.push(t); t += s.dur; } }
+const STEP_HOLD = 1.2;     // in step mode: pause this long at the end of a stage before replaying it
+
+const EFFICIENCY = 0.6;    // rule-of-thumb efficiency of a ram pump
+const PUMP_Y = 0.6;        // height of the pump body's centre line above the ground (m)
+const G = 9.81;            // gravity (m/s²)
+
+// Everything that can change while the demo runs lives in this one object.
+const state = {
+  playing: true,
+  speed: 1,
+  stepMode: false,
+  stepIndex: 0,
+  stepT: 0,            // time inside the current stage (step mode)
+  ct: 0,               // time inside the current cycle, 0 … CYCLE
+  dropH: 2,            // supply drop height (m)
+  liftH: 8,            // delivery height (m)
+  supplyQ: 20,         // supply flow (L/min)
+  tankLevel: 0.2,      // high tank fill, 0 … 1
+  delivered: 0,        // litres delivered so far
+  time: 0              // total elapsed time, for pulsing effects
+};
+
+/* Rule of thumb from the brief:
+   delivered flow ≈ supply flow × (drop height / lift height) × 0.6  */
+function deliveredFlow() {
+  return state.supplyQ * (state.dropH / state.liftH) * EFFICIENCY;
+}
+
+/* =============================================================================
+   b. PHYSICS MODEL — "what is going on at time ct in the cycle?"
+   -----------------------------------------------------------------------------
+   This is a simplified, hand-tuned model (not a full fluid simulation), but the
+   ORDER of events and the direction of every change matches a real ram pump.
+   It returns numbers the rest of the program uses to draw the scene.
+============================================================================= */
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp01 = x => Math.min(1, Math.max(0, x));
+// smoothstep: eases from 0 to 1 as x goes from a to b (gentle start and stop)
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+function stageAt(ct) {
+  for (let i = 0; i < STAGES.length; i++) {
+    if (ct < STAGE_START[i] + STAGES[i].dur) return { i, p: (ct - STAGE_START[i]) / STAGES[i].dur };
+  }
+  return { i: STAGES.length - 1, p: 1 };
+}
+
+function computeCycle(ct) {
+  const { i, p } = stageAt(ct);            // which stage, and how far through it (0…1)
+  const Ps = G * state.dropH;              // static pressure from the supply tank (kPa ≈ 9.81 × metres)
+  const Pd = G * state.liftH;              // pressure needed to push water up to the delivery tank
+  const Ppeak = Pd * 1.45;                 // water-hammer spike (must beat Pd to open the delivery valve)
+  const AIR_FULL = 0.55, AIR_SQUEEZED = 0.32;   // fraction of the chamber filled with air
+
+  const r = {
+    stage: i, p,
+    v: 0,            // drive-pipe water speed, as a fraction of its max (negative = flowing backwards)
+    waste: 0,        // waste valve: 1 = fully open, 0 = shut
+    delivery: 0,     // delivery valve: 1 = open, 0 = shut
+    air: AIR_FULL,   // how much of the air chamber is air
+    pressure: Ps,    // pressure at the pump (kPa)
+    wave: -1,        // position of the pressure wave along the drive pipe (0…1), -1 = none
+    flash: 0,        // brightness of the "slam" flash
+    outFlow: 0.5     // relative flow speed in the delivery pipe
+  };
+
+  if (i === 0) {
+    // ACCELERATION: speed climbs quickly at first, then levels off (like a falling object with drag).
+    r.v = (1 - Math.exp(-3 * p)) / (1 - Math.exp(-3));
+    r.waste = 1;
+    // Fast-moving water has lower pressure (Bernoulli), so the gauge dips a little.
+    r.pressure = Ps * (1 - 0.55 * r.v * r.v);
+  } else if (i === 1) {
+    // VALVE SLAM: valve snaps shut in the first few % of the stage, water starts to stop.
+    r.v = 1 - 0.45 * smooth(0, 1, p);
+    r.waste = 1 - smooth(0, 0.06, p);
+    r.pressure = lerp(Ps * 0.45, Ppeak, smooth(0, 0.12, p)) + 0.12 * Pd * Math.sin(p * 30) * (1 - p);
+    r.wave = p;                       // wave travels from the pump (0) to the tank (1)
+    r.flash = 1 - smooth(0, 0.35, p);
+  } else if (i === 2) {
+    // DELIVERY: delivery valve opens, the last of the column's momentum pushes water into the chamber.
+    r.v = 0.55 * (1 - smooth(0, 1, p));
+    r.delivery = smooth(0, 0.1, p) * (1 - smooth(0.9, 1, p));
+    r.air = lerp(AIR_FULL, AIR_SQUEEZED, smooth(0, 0.9, p));
+    r.pressure = lerp(Ppeak, Pd * 1.05, smooth(0, 1, p));
+  } else {
+    // RECOIL: water bounces back briefly, pressure drops below normal, air pushes water uphill,
+    // then the waste valve falls open again.
+    r.v = -0.12 * Math.sin(Math.PI * smooth(0, 0.5, p));
+    r.waste = smooth(0.6, 0.95, p);
+    r.air = lerp(AIR_SQUEEZED, AIR_FULL, smooth(0, 1, p));
+    r.pressure = p < 0.3 ? lerp(Pd * 1.05, Ps * 0.25, smooth(0, 0.3, p))
+                         : lerp(Ps * 0.25, Ps, smooth(0.3, 1, p));
+    r.outFlow = 0.5 + 0.9 * Math.sin(Math.PI * p);   // expanding air = faster flow uphill
+  }
+  return r;
+}
+
+/* =============================================================================
+   c. SCENE BUILD — renderer, camera, lights, floor, and all the pump parts
+============================================================================= */
+const container = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+container.appendChild(renderer.domElement);
+
+// A second renderer draws HTML labels that always face the camera
+const labelRenderer = new CSS2DRenderer({ element: document.getElementById('labels') });
+labelRenderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1220);
+scene.fog = new THREE.Fog(0x0b1220, 45, 110);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 300);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;            // smooth, "floaty" camera movement
+controls.maxPolarAngle = Math.PI * 0.49;  // don't let the camera go under the floor
+controls.minDistance = 4;
+controls.maxDistance = 80;
+
+let userMovedCamera = false;
+controls.addEventListener('start', () => { userMovedCamera = true; });
+
+// Place the camera so the whole setup (both tanks, full height) fits in the free part of the screen.
+function resetCamera() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const wide = w > 1100;
+  const freeW = wide ? (w - $('left').getBoundingClientRect().right - $('gauge').offsetWidth - 40) / w : 1;
+  const freeH = (h - $('caption').offsetHeight - 40) / h;
+  const halfWidth = 13.5;                              // from the left tank to the "lift" marker (m)
+  const height = PUMP_Y + state.liftH + 2.5;           // floor to the top of the delivery tank (m)
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const distW = halfWidth / (t * (w / h) * freeW);
+  const distH = (height / 2) / (t * freeH);
+  const dist = Math.max(distW, distH) * 1.05;
+  const ty = height * 0.45;
+  controls.target.set(0, ty, 0);
+  camera.position.set(1.5, ty + dist * 0.22, dist);
+  controls.update();
+  userMovedCamera = false;
+}
+
+/* The side panels cover part of the screen, so shift the 3D picture to be centred in the
+   free space between them (setViewOffset moves the "window" the camera renders through). */
+function fitView() {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  if (w > 1100) {
+    const left = document.getElementById('left').getBoundingClientRect().right;
+    const right = document.getElementById('gauge').getBoundingClientRect().width;
+    const bottom = document.getElementById('caption').getBoundingClientRect().height;
+    const dx = (left - right) / 2;          // move picture right by half the difference
+    camera.setViewOffset(w, h, -dx, bottom * 0.5, w, h);
+  } else {
+    camera.clearViewOffset();
+  }
+  camera.updateProjectionMatrix();
+}
+
+// Soft lighting: sky/ground "hemisphere" light + one sun that casts shadows
+scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x1a2333, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(10, 24, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 70 });
+sun.shadow.radius = 4;
+scene.add(sun);
+
+// Floor + subtle grid
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(200, 200),
+  new THREE.MeshStandardMaterial({ color: 0x141d2b, roughness: 1 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+const grid = new THREE.GridHelper(120, 60, 0x2f4260, 0x1c2a3d);
+grid.position.y = 0.01;
+grid.material.transparent = true;
+grid.material.opacity = 0.6;
+scene.add(grid);
+
+/* ---------- Material helpers ----------
+   Every part gets its OWN material so we can make just that part glow when highlighted. */
+const parts = {};          // part name -> list of materials (for highlighting)
+const labelEls = {};       // part name -> label <div> (for highlighting)
+function partMat(key, mat) { (parts[key] ||= []).push(mat); return mat; }
+
+const glassMat = (key, color = 0xffffff, opacity = 0.22) => partMat(key, new THREE.MeshStandardMaterial({
+  color, transparent: true, opacity, roughness: 0.15, metalness: 0,
+  depthWrite: false, side: THREE.DoubleSide, emissive: 0x000000
+}));
+const solidMat = (key, color, rough = 0.5, metal = 0) => partMat(key, new THREE.MeshStandardMaterial({
+  color, roughness: rough, metalness: metal, emissive: 0x000000
+}));
+const waterMat = (opacity = 0.35) => new THREE.MeshStandardMaterial({
+  color: 0x2f8fff, transparent: true, opacity, roughness: 0.1, depthWrite: false, emissive: 0x0a2a55
+});
+
+// A cylinder stretched between two points (used for every straight pipe piece)
+const UP = new THREE.Vector3(0, 1, 0);
+function cylinderBetween(a, b, radius, material, openEnded = true, radial = 28) {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, radial, 1, openEnded), material);
+  mesh.position.copy(a).addScaledVector(dir, 0.5);
+  mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
+  return mesh;
+}
+
+/* A pipe that follows a list of points: clear tube segments, white PVC fittings at the bends,
+   and (optionally) a faint blue core so the pipe looks full of water. */
+function makePipe(group, points, radius, key, withWater = true) {
+  const glass = glassMat(key, 0xffffff, 0.2);
+  const fitting = solidMat(key, 0xf2f4f7, 0.35);
+  const core = waterMat(0.16);
+  for (let i = 0; i < points.length - 1; i++) {
+    group.add(cylinderBetween(points[i], points[i + 1], radius, glass));
+    if (withWater) group.add(cylinderBetween(points[i], points[i + 1], radius * 0.82, core));
+  }
+  // PVC elbows/couplings at each joint
+  for (let i = 1; i < points.length - 1; i++) {
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.18, 20, 14), fitting);
+    elbow.position.copy(points[i]);
+    elbow.castShadow = true;
+    group.add(elbow);
+  }
+}
+
+// An open-top tank on a stand. Returns its water mesh so we can change the level.
+function makeTank(group, x, bottomY, radius, height, key, fill) {
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 40, 1, true), glassMat(key, 0xdfefff, 0.25));
+  shell.position.set(x, bottomY + height / 2, 0);
+  group.add(shell);
+  const rimMat = solidMat(key, 0xe9eef5, 0.4);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.06, 10, 48), rimMat);
+  rim.rotation.x = Math.PI / 2; rim.position.set(x, bottomY + height, 0);
+  group.add(rim);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.08, 40), rimMat);
+  base.position.set(x, bottomY, 0); base.castShadow = true;
+  group.add(base);
+
+  // Water: a unit-height cylinder whose bottom sits at y = 0, so scaling y sets the water depth
+  const wGeo = new THREE.CylinderGeometry(radius * 0.96, radius * 0.96, 1, 40);
+  wGeo.translate(0, 0.5, 0);
+  const water = new THREE.Mesh(wGeo, waterMat(0.55));
+  water.position.set(x, bottomY + 0.04, 0);
+  water.scale.y = Math.max(0.01, fill * (height - 0.1));
+  group.add(water);
+
+  // Wooden stand (4 legs + platform) if the tank is off the ground
+  if (bottomY > 0.1) {
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6b5138, roughness: 0.9 });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.3, 0.14, radius * 2.3), wood);
+    top.position.set(x, bottomY - 0.07, 0); top.castShadow = top.receiveShadow = true;
+    group.add(top);
+    const legH = bottomY - 0.14;
+    for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, legH, 0.16), wood);
+      leg.position.set(x + dx * radius * 0.95, legH / 2, dz * radius * 0.95);
+      leg.castShadow = true;
+      group.add(leg);
+    }
+  }
+  return water;
+}
+
+function addLabel(group, text, pos, key, cls = '') {
+  const div = document.createElement('div');
+  div.className = 'label ' + cls;
+  div.textContent = text;
+  const obj = new CSS2DObject(div);
+  obj.position.copy(pos);
+  group.add(obj);
+  if (key) (labelEls[key] ||= []).push(div);
+  return obj;
+}
+
+/* A Polyline is a path made of straight segments. Water particles travel along these.
+   u = 0 at the start of the path, u = 1 at the end. */
+class Polyline {
+  constructor(points) {
+    this.segs = [];
+    let total = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i], b = points[i + 1];
+      const len = a.distanceTo(b);
+      const dir = new THREE.Vector3().subVectors(b, a).normalize();
+      // Two directions at right angles to the pipe, used to spread particles across its width
+      const ref = Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      const n1 = new THREE.Vector3().crossVectors(dir, ref).normalize();
+      const n2 = new THREE.Vector3().crossVectors(dir, n1).normalize();
+      this.segs.push({ a, len, dir, n1, n2, start: total });
+      total += len;
+    }
+    this.length = total;
+  }
+  // Returns the segment containing position u, and the distance into that segment
+  locate(u) {
+    const d = u * this.length;
+    for (const s of this.segs) if (d <= s.start + s.len) return [s, d - s.start];
+    const last = this.segs[this.segs.length - 1];
+    return [last, last.len];
+  }
+  point(u, out) { const [s, d] = this.locate(u); return out.copy(s.a).addScaledVector(s.dir, d); }
+}
+
+/* ---------- Build (or rebuild) the whole pump setup ----------
+   Called at start-up and whenever the height sliders change. All the pieces go
+   into one group so we can throw the old one away and build a fresh one. */
+let B = null;   // "Build": references to the parts we animate every frame
+
+function buildScene() {
+  if (B) {
+    scene.remove(B.group);
+    B.group.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+      if (o.isCSS2DObject) o.element.remove();   // take old labels off the page too
+    });
+  }
+  for (const k in parts) delete parts[k];
+  for (const k in labelEls) delete labelEls[k];
+
+  const group = new THREE.Group();
+  const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+
+  /* ---- Key positions (1 unit = 1 metre) ---- */
+  const WX = 0;                           // waste valve x position
+  const DX = 1.4;                         // delivery valve x position
+  const bodyR = 0.28;                     // pump body pipe radius
+  const driveR = 0.25;                    // drive pipe radius
+  const supplyX = -10, supplyR = 1.5, supplyHt = 1.6;
+  const supplySurface = PUMP_Y + state.dropH;     // supply water surface: dropH above the pump
+  const supplyBottom = supplySurface - 1.2;
+  const outletY = supplyBottom + 0.3;
+  const deliverX = 10, deliverR = 1.5, deliverHt = 2.2;
+  const deliverTop = PUMP_Y + state.liftH;        // delivery point: liftH above the pump
+  const deliverBottom = deliverTop - deliverHt;
+  const CB = PUMP_Y + 0.8;                // air chamber bottom
+  const CH = 3.0;                         // air chamber height
+  const CR = 0.42;                        // air chamber radius
+
+  /* ---- Supply tank (left, raised) ---- */
+  makeTank(group, supplyX, supplyBottom, supplyR, supplyHt, 'supply', 1.2 / (supplyHt - 0.1));
+  addLabel(group, 'Supply tank (fed by a stream)', V(supplyX, supplyBottom + supplyHt + 0.7), 'supply');
+
+  /* ---- Drive pipe (long, downhill) ---- */
+  const drivePts = [V(supplyX + supplyR, outletY), V(supplyX + supplyR + 0.6, outletY), V(-2.4, PUMP_Y), V(-2.0, PUMP_Y)];
+  makePipe(group, drivePts, driveR, 'drive');
+  const mid = drivePts[1].clone().lerp(drivePts[2], 0.5);
+  addLabel(group, 'Drive pipe', mid.clone().add(V(0, 1.0, 0)), 'drive');
+
+  /* ---- Pump body: horizontal clear pipe with a cap on the end ---- */
+  const bodyGlass = glassMat('body', 0xffffff, 0.22);
+  group.add(cylinderBetween(V(-2.0, PUMP_Y), V(DX + 0.45, PUMP_Y), bodyR, bodyGlass));
+  group.add(cylinderBetween(V(-2.0, PUMP_Y), V(DX + 0.45, PUMP_Y), bodyR * 0.82, waterMat(0.22)));
+  const capMat = solidMat('body', 0xf2f4f7, 0.35);
+  const cap = cylinderBetween(V(DX + 0.42, PUMP_Y), V(DX + 0.55, PUMP_Y), bodyR * 1.15, capMat, false);
+  group.add(cap);
+  const coupling = cylinderBetween(V(-2.15, PUMP_Y), V(-1.85, PUMP_Y), bodyR * 1.15, capMat, false);
+  group.add(coupling);
+  // concrete pad the pump is bolted to
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.3, 1.6), new THREE.MeshStandardMaterial({ color: 0x5d6675, roughness: 0.95 }));
+  pad.position.set(0, 0.15, 0); pad.castShadow = pad.receiveShadow = true;
+  group.add(pad);
+  addLabel(group, 'Ram pump body', V(-1.0, PUMP_Y - 0.9), 'body', 'small');
+
+  /* ---- Waste valve (swing check valve) ----
+     A clear housing on top of the tee. Inside, a flap hangs DOWN (open) because of gravity.
+     Fast-moving water drags it UP against the seat — that's the slam. */
+  const brass = 0xc9a24a;
+  const wHousingBot = PUMP_Y + 0.15, wHousingTop = PUMP_Y + 1.0, wSeatY = PUMP_Y + 0.72;
+  group.add(cylinderBetween(V(WX, wHousingBot), V(WX, wHousingTop), 0.32, glassMat('waste', 0xffe7a8, 0.25)));
+  const seat = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.035, 10, 32), solidMat('waste', brass, 0.35, 0.7));
+  seat.rotation.x = Math.PI / 2; seat.position.set(WX, wSeatY, 0);
+  group.add(seat);
+  const wasteHinge = new THREE.Group();             // the pivot point (hinge) of the flap
+  wasteHinge.position.set(WX - 0.27, wSeatY - 0.04, 0);
+  const flap = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.04, 28), solidMat('waste', 0xe85d4a, 0.4, 0.2));
+  flap.position.set(0.27, 0, 0);                    // flap extends from the hinge
+  flap.castShadow = true;
+  wasteHinge.add(flap);
+  group.add(wasteHinge);
+  addLabel(group, 'Waste valve', V(WX - 0.2, wHousingTop + 0.75), 'waste');
+
+  // Puddle where waste water lands (it flows back to the stream)
+  const puddle = new THREE.Mesh(new THREE.CircleGeometry(1.25, 40), waterMat(0.35));
+  puddle.rotation.x = -Math.PI / 2; puddle.position.set(WX, 0.31, 0);
+  group.add(puddle);
+
+  /* ---- Delivery check valve ----
+     A disc ("poppet") sits on a seat. Pressure from below lifts it; pressure from above shuts it. */
+  const dHousingBot = PUMP_Y + 0.15, dHousingTop = CB, dSeatY = PUMP_Y + 0.48;
+  group.add(cylinderBetween(V(DX, dHousingBot), V(DX, dHousingTop), 0.3, glassMat('delivery', 0xd7ffe6, 0.25)));
+  const dSeat = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.035, 10, 32), solidMat('delivery', brass, 0.35, 0.7));
+  dSeat.rotation.x = Math.PI / 2; dSeat.position.set(DX, dSeatY, 0);
+  group.add(dSeat);
+  const poppet = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 28), solidMat('delivery', 0x3fcf8e, 0.4, 0.2));
+  poppet.position.set(DX, dSeatY + 0.03, 0);
+  group.add(poppet);
+  addLabel(group, 'Delivery check valve', V(DX + 2.3, PUMP_Y + 0.35), 'delivery');
+
+  /* ---- Air chamber: clear capped cylinder with water at the bottom and air at the top ---- */
+  group.add(cylinderBetween(V(DX, CB), V(DX, CB + CH), CR, glassMat('chamber', 0xe8f3ff, 0.2)));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(CR, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), glassMat('chamber', 0xe8f3ff, 0.2));
+  dome.position.set(DX, CB + CH, 0);
+  group.add(dome);
+  const chamberBase = cylinderBetween(V(DX, CB - 0.05), V(DX, CB + 0.08), CR * 1.12, solidMat('chamber', 0xf2f4f7, 0.35), false);
+  group.add(chamberBase);
+  const unitCyl = (r) => { const g = new THREE.CylinderGeometry(r, r, 1, 28); g.translate(0, 0.5, 0); return g; };
+  const chamberWater = new THREE.Mesh(unitCyl(CR * 0.92), waterMat(0.5));
+  chamberWater.position.set(DX, CB + 0.08, 0);
+  group.add(chamberWater);
+  const airMat = new THREE.MeshStandardMaterial({ color: 0xeaf4ff, transparent: true, opacity: 0.28, depthWrite: false, emissive: 0x223344 });
+  const airPocket = new THREE.Mesh(unitCyl(CR * 0.9), airMat);
+  airPocket.position.set(DX, CB, 0);
+  group.add(airPocket);
+  addLabel(group, 'Air chamber', V(DX - 1.6, CB + CH + 0.6), 'chamber');
+  const airLabel = addLabel(group, 'air', V(DX, CB + CH * 0.7), null, 'air');
+
+  /* ---- Delivery pipe (thin, clear) up to the high tank ---- */
+  const outY = CB + 0.45;
+  const deliveryPts = [
+    V(DX, outY), V(DX + 1.4, outY), V(deliverX - 2.2, deliverTop + 0.5),
+    V(deliverX, deliverTop + 0.5), V(deliverX, deliverTop - 0.35)
+  ];
+  makePipe(group, deliveryPts.slice(0, 4).map((p, i) => i === 0 ? V(DX + CR, outY) : p), 0.1, 'deliveryPipe');
+  group.add(cylinderBetween(deliveryPts[3], V(deliverX, deliverTop + 0.2), 0.1, glassMat('deliveryPipe', 0xffffff, 0.22)));
+  const dmid = deliveryPts[1].clone().lerp(deliveryPts[2], 0.55);
+  addLabel(group, 'Delivery pipe', dmid.clone().add(V(-0.9, 0.9, 0)), 'deliveryPipe');
+
+  /* ---- Delivery tank (right, high up) ---- */
+  const deliverWater = makeTank(group, deliverX, deliverBottom, deliverR, deliverHt, 'deliverTank', state.tankLevel);
+  addLabel(group, 'Delivery tank (high up)', V(deliverX, deliverTop + 1.4), 'deliverTank');
+
+  /* ---- Height markers: dashed lines showing drop height and delivery height ---- */
+  const dashMat = new THREE.LineDashedMaterial({ color: 0x8fb6e8, dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: 0.7 });
+  const dashed = (a, b) => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), dashMat); l.computeLineDistances(); group.add(l); };
+  dashed(V(supplyX - 2.5, PUMP_Y, -1.6), V(supplyX - 2.5, supplySurface, -1.6));
+  dashed(V(supplyX - 3, supplySurface, -1.6), V(supplyX + 1.5, supplySurface, -1.6));
+  dashed(V(supplyX - 3, PUMP_Y, -1.6), V(-1, PUMP_Y, -1.6));
+  addLabel(group, `drop ${state.dropH.toFixed(1)} m`, V(supplyX - 2.5, (PUMP_Y + supplySurface) / 2, -1.6), null, 'small');
+  dashed(V(deliverX + 3, PUMP_Y, -1.6), V(deliverX + 3, deliverTop, -1.6));
+  dashed(V(deliverX - 1.5, deliverTop, -1.6), V(deliverX + 3.5, deliverTop, -1.6));
+  dashed(V(3, PUMP_Y, -1.6), V(deliverX + 3.5, PUMP_Y, -1.6));
+  addLabel(group, `lift ${state.liftH.toFixed(1)} m`, V(deliverX + 3, (PUMP_Y + deliverTop) / 2, -1.6), null, 'small');
+
+  // Pop-up "SLAM!" text near the waste valve
+  const popDiv = document.createElement('div');
+  popDiv.className = 'pop'; popDiv.textContent = 'SLAM!'; popDiv.style.opacity = 0;
+  const pop = new CSS2DObject(popDiv); pop.position.set(WX - 1.4, wHousingTop + 1.6, 0);
+  group.add(pop);
+
+  // Shadows for all solid parts
+  group.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
+  scene.add(group);
+
+  // Paths the water particles follow. The drive path starts INSIDE the supply tank.
+  const drivePath = new Polyline([V(supplyX + 0.3, outletY), ...drivePts.slice(1), V(WX, PUMP_Y)]);
+  const deliveryPath = new Polyline(deliveryPts);
+
+  B = {
+    group, drivePath, deliveryPath, wasteHinge, poppet, dSeatY, chamberWater, airPocket, airMat, airLabel,
+    deliverWater, deliverHt, popDiv, CB, CH, DX, WX, wHousingTop, driveR
+  };
+  applyLabelVisibility();
+}
+
+/* =============================================================================
+   d. PARTICLES — the blue water dots
+   -----------------------------------------------------------------------------
+   We use THREE.Points: one geometry with thousands of positions and colours.
+   Colour shows speed: light blue = slow, white = fast (orange = high pressure).
+============================================================================= */
+// A soft round dot texture drawn on a tiny canvas
+const dotTexture = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+
+function makePoints(count, size) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3).fill(-999);
+  const col = new Float32Array(count * 3).fill(1);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({
+    size, map: dotTexture, vertexColors: true, transparent: true,
+    depthWrite: false, sizeAttenuation: true
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.renderOrder = 10;      // draw after the clear pipes
+  scene.add(pts);
+  return { pts, pos, col, geo, count };
+}
+
+const SLOW = new THREE.Color(0x4aa8ff);   // light blue
+const FAST = new THREE.Color(0xffffff);   // white
+const HOT  = new THREE.Color(0xff8a3d);   // high pressure
+const tmpC = new THREE.Color();
+function setColor(arr, i, speed01, hot = 0) {
+  tmpC.copy(SLOW).lerp(FAST, clamp01(speed01));
+  if (hot > 0) tmpC.lerp(HOT, clamp01(hot));
+  arr[i * 3] = tmpC.r; arr[i * 3 + 1] = tmpC.g; arr[i * 3 + 2] = tmpC.b;
+}
+
+/* "Stream" particles fill a pipe and slide along its path (drive pipe and delivery pipe).
+   Each has a position u along the path, plus a random spot across the pipe's width. */
+function makeStream(count, size) {
+  const s = makePoints(count, size);
+  s.u = new Float32Array(count);
+  s.ang = new Float32Array(count);
+  s.rad = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    s.u[i] = Math.random();
+    s.ang[i] = Math.random() * Math.PI * 2;
+    s.rad[i] = Math.sqrt(Math.random());   // sqrt = spread evenly over the circle
+  }
+  return s;
+}
+const driveStream = makeStream(420, 0.17);
+const deliveryStream = makeStream(220, 0.1);
+
+function updateStream(s, path, speed, pipeR, colorFn) {
+  const L = path.length;
+  for (let i = 0; i < s.count; i++) {
+    // Water in the centre of a pipe moves a bit faster than water near the wall
+    const profile = 1.15 - 0.3 * s.rad[i] * s.rad[i];
+    let u = s.u[i] + speed * profile / L;
+    u -= Math.floor(u);                       // wrap around 0…1 (loop the particle)
+    s.u[i] = u;
+    const [seg, d] = path.locate(u);
+    const ox = Math.cos(s.ang[i]) * s.rad[i] * pipeR, oy = Math.sin(s.ang[i]) * s.rad[i] * pipeR;
+    s.pos[i * 3]     = seg.a.x + seg.dir.x * d + seg.n1.x * ox + seg.n2.x * oy;
+    s.pos[i * 3 + 1] = seg.a.y + seg.dir.y * d + seg.n1.y * ox + seg.n2.y * oy;
+    s.pos[i * 3 + 2] = seg.a.z + seg.dir.z * d + seg.n1.z * ox + seg.n2.z * oy;
+    colorFn(i, u);
+  }
+  s.geo.attributes.position.needsUpdate = true;
+  s.geo.attributes.color.needsUpdate = true;
+}
+
+/* "Spray" particles are fired out of a point and fly freely (with gravity),
+   used for water spilling from the waste valve and bursting into the air chamber. */
+function makeSpray(count, size) {
+  const s = makePoints(count, size);
+  s.vel = new Float32Array(count * 3);
+  s.alive = new Uint8Array(count);
+  s.carry = 0;          // fractional particles left over between frames
+  s.next = 0;
+  return s;
+}
+const spill = makeSpray(500, 0.14);
+const burst = makeSpray(220, 0.12);
+
+function spawn(s, x, y, z, vx, vy, vz) {
+  // reuse the next slot in a ring (oldest particle gets recycled)
+  const i = s.next; s.next = (s.next + 1) % s.count;
+  s.alive[i] = 1;
+  s.pos[i * 3] = x; s.pos[i * 3 + 1] = y; s.pos[i * 3 + 2] = z;
+  s.vel[i * 3] = vx; s.vel[i * 3 + 1] = vy; s.vel[i * 3 + 2] = vz;
+}
+
+function updateSpray(s, dt, gravity, killFn, maxSpeed) {
+  for (let i = 0; i < s.count; i++) {
+    if (!s.alive[i]) continue;
+    s.vel[i * 3 + 1] -= gravity * dt;
+    s.pos[i * 3]     += s.vel[i * 3] * dt;
+    s.pos[i * 3 + 1] += s.vel[i * 3 + 1] * dt;
+    s.pos[i * 3 + 2] += s.vel[i * 3 + 2] * dt;
+    if (killFn(s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2])) {
+      s.alive[i] = 0; s.pos[i * 3 + 1] = -999; continue;
+    }
+    const sp = Math.hypot(s.vel[i * 3], s.vel[i * 3 + 1], s.vel[i * 3 + 2]);
+    setColor(s.col, i, sp / maxSpeed);
+  }
+  s.geo.attributes.position.needsUpdate = true;
+  s.geo.attributes.color.needsUpdate = true;
+}
+
+/* ---------- Pressure-wave effects ---------- */
+// Glowing ring that travels back up the drive pipe during the slam
+const waveRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.36, 0.08, 12, 40),
+  new THREE.MeshBasicMaterial({ color: 0xff8a3d, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+waveRing.renderOrder = 11;
+scene.add(waveRing);
+// A second, fainter ring trailing behind it
+const waveRing2 = waveRing.clone();
+waveRing2.material = waveRing.material.clone();
+scene.add(waveRing2);
+// Bright flash at the waste valve the moment it slams shut
+const flash = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: dotTexture, color: 0xffb070, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+}));
+flash.renderOrder = 12;
+scene.add(flash);
+
+const tmpV = new THREE.Vector3();
+const ZAXIS = new THREE.Vector3(0, 0, 1);
+function placeRing(ring, u, opacity) {
+  if (u < 0 || u > 1 || opacity <= 0) { ring.visible = false; return; }
+  ring.visible = true;
+  const [seg] = B.drivePath.locate(u);
+  B.drivePath.point(u, ring.position);
+  ring.quaternion.setFromUnitVectors(ZAXIS, seg.dir);   // turn the ring to wrap around the pipe
+  ring.material.opacity = opacity;
+}
+
+/* =============================================================================
+   e. UI — buttons, sliders, captions, gauge
+============================================================================= */
+const $ = id => document.getElementById(id);
+
+// Stage pills (clickable): jump straight to a stage in step mode
+STAGES.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.className = 'pill'; b.textContent = s.name;
+  b.onclick = () => enterStep(i);
+  $('stagePills').appendChild(b);
+});
+
+function updatePlayButton() {
+  $('playBtn').textContent = state.playing ? '❚❚ Pause' : '▶ Play';
+}
+function setPlaying(on) { state.playing = on; updatePlayButton(); }
+
+function enterStep(i) {
+  state.stepMode = true;
+  state.stepIndex = (i + STAGES.length) % STAGES.length;
+  state.stepT = 0;
+  state.ct = STAGE_START[state.stepIndex];
+  setPlaying(true);   // play the stage (it then pauses at the end and replays)
+  updateStepUI();
+}
+function exitStep() {
+  if (!state.stepMode) return;
+  state.stepMode = false;
+  updateStepUI();
+}
+function updateStepUI() {
+  $('stepModeBtn').classList.toggle('on', state.stepMode);
+  $('stepModeBtn').textContent = state.stepMode ? 'Exit step mode' : 'Step through';
+  $('stepHint').textContent = state.stepMode ? `Stage ${state.stepIndex + 1} of 4 (replaying)` : 'Step through:';
+}
+
+$('playBtn').onclick = () => setPlaying(!state.playing);
+$('stepModeBtn').onclick = () => state.stepMode ? exitStep() : enterStep(stageAt(state.ct).i);
+$('nextBtn').onclick = () => enterStep(state.stepMode ? state.stepIndex + 1 : stageAt(state.ct).i + 1);
+$('backBtn').onclick = () => enterStep(state.stepMode ? state.stepIndex - 1 : stageAt(state.ct).i - 1);
+
+$('speed').oninput = e => { state.speed = +e.target.value; $('speedVal').textContent = state.speed.toFixed(2) + '×'; };
+
+// Height/flow sliders: rebuilding the scene is a bit heavy, so only do it once per frame at most
+let rebuildPending = false;
+function requestRebuild() {
+  if (rebuildPending) return;
+  rebuildPending = true;
+  requestAnimationFrame(() => { rebuildPending = false; buildScene(); });
+}
+function onSetupChange(changed) {
+  state.dropH = +$('drop').value;
+  state.liftH = +$('lift').value;
+  state.supplyQ = +$('supplyQ').value;
+  // The delivery tank must be higher than the supply drop, otherwise you don't need a pump!
+  const note = $('liftNote');
+  if (state.liftH < state.dropH + 1) {
+    if (changed === 'drop') { state.liftH = state.dropH + 1; $('lift').value = state.liftH; }
+    else { state.dropH = Math.max(1, state.liftH - 1); $('drop').value = state.dropH; }
+    note.textContent = 'The delivery tank must be higher than the drop — otherwise water would just flow there by itself!';
+    note.classList.add('warn');
+  } else {
+    note.textContent = 'How high the pump pushes water above itself.';
+    note.classList.remove('warn');
+  }
+  $('dropVal').textContent = state.dropH.toFixed(1) + ' m';
+  $('liftVal').textContent = state.liftH.toFixed(1) + ' m';
+  $('supplyQVal').textContent = state.supplyQ + ' L/min';
+  updateOutput();
+  buildGauge();
+  if (changed !== 'supplyQ') {
+    requestRebuild();
+    if (!userMovedCamera) resetCamera();   // keep everything in view as the tanks move
+  }
+}
+$('drop').oninput = () => onSetupChange('drop');
+$('lift').oninput = () => onSetupChange('lift');
+$('supplyQ').oninput = () => onSetupChange('supplyQ');
+
+// Output panel + the energy check in the info panel
+function updateOutput() {
+  const q = deliveredFlow();
+  const fmt = n => n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  $('outFlow').textContent = q.toFixed(q < 10 ? 1 : 0) + ' L/min';
+  $('outFormula').textContent =
+    `${state.supplyQ} × (${state.dropH.toFixed(1)} ÷ ${state.liftH.toFixed(1)}) × ${EFFICIENCY} = ${q.toFixed(2)}`;
+  $('outExtra').innerHTML =
+    `≈ <b>${fmt(q * 60 * 24)} L per day</b> lifted ${state.liftH.toFixed(1)} m<br>` +
+    `Waste water back to stream: ${(state.supplyQ - q).toFixed(1)} L/min<br>` +
+    `Lift ratio ${(state.liftH / state.dropH).toFixed(1)} : 1 — ` +
+    `${((q / state.supplyQ) * 100).toFixed(0)}% of the water goes uphill`;
+  // Power = (mass per second) × g × height. 1 L of water ≈ 1 kg.
+  const pIn = state.supplyQ / 60 * G * state.dropH;
+  const pOut = q / 60 * G * state.liftH;
+  $('energyBox').innerHTML =
+    `<b>Energy check with the current sliders</b><br>` +
+    `Power in: ${state.supplyQ} L/min falling ${state.dropH.toFixed(1)} m = <b>${pIn.toFixed(1)} W</b><br>` +
+    `Power out: ${q.toFixed(1)} L/min lifted ${state.liftH.toFixed(1)} m = <b>${pOut.toFixed(1)} W</b><br>` +
+    `Out ÷ in = ${(pOut / pIn * 100).toFixed(0)}% — the pump never gives out more energy than goes in.`;
+}
+
+// Labels on/off
+function applyLabelVisibility() {
+  document.getElementById('labels').classList.toggle('hideLabels', !$('labelsChk').checked);
+}
+$('labelsChk').onchange = applyLabelVisibility;
+
+$('resetCam').onclick = resetCamera;
+$('fullscreenBtn').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.();
+};
+$('collapseControls').onclick = () => {
+  const c = $('controls').classList.toggle('collapsed');
+  $('collapseControls').textContent = c ? 'Show' : 'Hide';
+};
+
+// Info panel open/close
+function toggleInfo(force) {
+  const open = $('info').classList.toggle('open', force);
+  $('info').setAttribute('aria-hidden', !open);
+  $('infoToggle').textContent = open ? '✕ Close' : 'ℹ About ram pumps';
+}
+$('infoToggle').onclick = () => toggleInfo();
+
+// Keyboard shortcuts — handy when presenting
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'range' && e.key.startsWith('Arrow')) return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!state.playing); }
+  else if (e.key === 'ArrowRight') $('nextBtn').click();
+  else if (e.key === 'ArrowLeft') $('backBtn').click();
+  else if (e.key === 'Escape') { if ($('info').classList.contains('open')) toggleInfo(false); else exitStep(); }
+  else if (e.key === 'i' || e.key === 'I') toggleInfo();
+  else if (e.key === 'l' || e.key === 'L') { $('labelsChk').checked = !$('labelsChk').checked; applyLabelVisibility(); }
+  else if (e.key === 'f' || e.key === 'F') $('fullscreenBtn').click();
+});
+
+/* ---------- Pressure gauge ---------- */
+const GCX = 100, GCY = 104, GR = 82;
+let gaugeMax = 200;
+function gaugePoint(frac, r = GR) {     // frac 0 = left end of dial, 1 = right end
+  const a = Math.PI * (1 - frac);
+  return [GCX + r * Math.cos(a), GCY - r * Math.sin(a)];
+}
+function arcPath(f0, f1, r) {
+  const [x0, y0] = gaugePoint(f0, r), [x1, y1] = gaugePoint(f1, r);
+  return `M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}`;
+}
+function buildGauge() {
+  const need = G * state.liftH;
+  gaugeMax = Math.ceil(need * 1.7 / 50) * 50;      // dial goes a bit past the spike
+  const nf = need / gaugeMax;
+  $('gaugeArcs').innerHTML =
+    `<path d="${arcPath(0, nf, GR)}" stroke="#3b6ea8" stroke-width="10" fill="none"/>` +
+    `<path d="${arcPath(nf, 1, GR)}" stroke="#ff8a3d" stroke-width="10" fill="none" opacity=".85"/>`;
+  let ticks = '';
+  const step = gaugeMax / 5;
+  for (let k = 0; k <= 5; k++) {
+    const f = k / 5;
+    const [x0, y0] = gaugePoint(f, GR - 8), [x1, y1] = gaugePoint(f, GR - 16), [tx, ty] = gaugePoint(f, GR - 26);
+    ticks += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#cfe0f7" stroke-width="1.5"/>`;
+    ticks += `<text x="${tx}" y="${ty + 3}" fill="#93a6c4" font-size="8" text-anchor="middle">${Math.round(step * k)}</text>`;
+  }
+  ticks += `<text x="100" y="80" fill="#93a6c4" font-size="8" text-anchor="middle">kPa</text>`;
+  $('gaugeTicks').innerHTML = ticks;
+  const [ax, ay] = gaugePoint(nf, GR + 7), [bx, by] = gaugePoint(nf, GR - 7), [tx, ty] = gaugePoint(nf, GR + 14);
+  $('needLine').setAttribute('x1', ax); $('needLine').setAttribute('y1', ay); $('needLine').setAttribute('x2', bx); $('needLine').setAttribute('y2', by);
+  $('needText').setAttribute('x', Math.min(170, Math.max(30, tx))); $('needText').setAttribute('y', Math.max(8, ty));
+}
+
+// Little scrolling chart of recent pressure, so you can see the spikes repeat
+const hist = $('history'), hctx = hist.getContext('2d');
+const HIST_N = 240, histData = new Float32Array(HIST_N);
+let histHead = 0;
+function drawHistory() {
+  const w = hist.clientWidth, h = hist.clientHeight, dpr = Math.min(window.devicePixelRatio, 2);
+  if (hist.width !== Math.round(w * dpr)) { hist.width = Math.round(w * dpr); hist.height = Math.round(h * dpr); }
+  hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hctx.clearRect(0, 0, w, h);
+  const needY = h - (G * state.liftH / gaugeMax) * (h - 4) - 2;
+  hctx.strokeStyle = 'rgba(255,201,77,.6)'; hctx.setLineDash([4, 3]); hctx.lineWidth = 1;
+  hctx.beginPath(); hctx.moveTo(0, needY); hctx.lineTo(w, needY); hctx.stroke(); hctx.setLineDash([]);
+  hctx.strokeStyle = '#ff9a55'; hctx.lineWidth = 1.6; hctx.beginPath();
+  for (let k = 0; k < HIST_N; k++) {
+    const val = histData[(histHead + k) % HIST_N];
+    const x = k / (HIST_N - 1) * w, y = h - clamp01(val / gaugeMax) * (h - 4) - 2;
+    k ? hctx.lineTo(x, y) : hctx.moveTo(x, y);
+  }
+  hctx.stroke();
+}
+
+/* =============================================================================
+   f. ANIMATE LOOP — runs every frame
+============================================================================= */
+const clock = new THREE.Clock();
+let shownGauge = 0;          // the needle eases toward the real value (looks like a real gauge)
+let lastStage = -1;
+let tankFullTimer = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const realDt = Math.min(clock.getDelta(), 0.05);     // cap, so a slow frame doesn't jump
+  const dt = state.playing ? realDt * state.speed : 0; // "demo time" that passed this frame
+  state.time += realDt;
+
+  // --- 1. Advance the cycle clock ---
+  if (!state.stepMode) {
+    state.ct = (state.ct + dt) % CYCLE;
+  } else {
+    // Step mode: play only the chosen stage, hold at the end, then replay it
+    const s = STAGES[state.stepIndex];
+    state.stepT += dt;
+    if (state.stepT > s.dur + STEP_HOLD) state.stepT = 0;
+    state.ct = STAGE_START[state.stepIndex] + Math.min(state.stepT, s.dur - 1e-4);
+  }
+  const c = computeCycle(state.ct);
+
+  // --- 2. Valves and air chamber ---
+  B.wasteHinge.rotation.z = -1.05 * c.waste;                  // 0 = shut, -1.05 rad = hanging open
+  B.poppet.position.y = B.dSeatY + 0.03 + 0.13 * c.delivery;   // poppet lifts off its seat
+  B.poppet.rotation.z = 0.25 * c.delivery;
+  const usable = B.CH - 0.08;
+  const waterH = usable * (1 - c.air);
+  B.chamberWater.scale.y = waterH;
+  B.airPocket.position.y = B.CB + 0.08 + waterH;
+  B.airPocket.scale.y = usable * c.air + 0.15;                // + a bit to fill the dome
+  const squeeze = clamp01((0.55 - c.air) / 0.23);             // 0 = relaxed, 1 = fully squeezed
+  B.airMat.color.setRGB(0.92 + 0.08 * squeeze, 0.96 - 0.25 * squeeze, 1 - 0.5 * squeeze);
+  B.airLabel.position.y = B.airPocket.position.y + B.airPocket.scale.y * 0.45;
+  B.airLabel.element.textContent =
+    c.stage === 2 ? 'air squeezed!' : (c.stage === 3 && c.p < 0.8 ? 'air pushes back' : 'air');
+
+  // --- 3. Water particles ---
+  const vMaxScene = 3 + 1.4 * Math.sqrt(state.dropH);         // visual speed of the drive water (units/s)
+  const uWave = c.wave >= 0 ? 1 - c.wave : -1;                // drive path runs tank (0) → pump (1)
+  updateStream(driveStream, B.drivePath, c.v * vMaxScene * dt, B.driveR * 0.78, (i, u) => {
+    // particles between the pump and the pressure wave are squeezed (orange)
+    let hot = 0;
+    if (c.stage === 1 && u > uWave) hot = 0.9;
+    else if (c.stage === 2) hot = 0.7 * (1 - c.p);
+    setColor(driveStream.col, i, Math.abs(c.v), hot);
+  });
+
+  const qOut = deliveredFlow();
+  const delSpeed = (0.6 + Math.min(3, qOut * 0.25)) * c.outFlow;
+  updateStream(deliveryStream, B.deliveryPath, delSpeed * dt, 0.06, i => {
+    setColor(deliveryStream.col, i, clamp01(c.outFlow / 1.4));
+  });
+
+  // Waste valve spill: only while the valve is open and water is moving
+  if (dt > 0 && c.waste > 0.5 && c.v > 0.02) {
+    const rate = 60 + 110 * (state.supplyQ / 20);              // particles per second at full speed
+    spill.carry += rate * c.v * dt;
+    while (spill.carry >= 1) {
+      spill.carry--;
+      const a = Math.random() * Math.PI * 2, h = (0.5 + Math.random()) * (0.4 + 1.2 * c.v);
+      spawn(spill, B.WX + Math.cos(a) * 0.15, B.wHousingTop, Math.sin(a) * 0.15,
+            Math.cos(a) * h, 1.2 + 2.6 * c.v * Math.random(), Math.sin(a) * h);
+    }
+  }
+  updateSpray(spill, dt, 7.5, (x, y) => y < 0.32, 3.5);
+
+  // Burst of water through the delivery valve into the air chamber
+  if (dt > 0 && c.delivery > 0.3) {
+    burst.carry += 160 * c.delivery * dt;
+    while (burst.carry >= 1) {
+      burst.carry--;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 0.2;
+      spawn(burst, B.DX + Math.cos(a) * r, B.dSeatY + 0.1, Math.sin(a) * r,
+            (Math.random() - 0.5) * 0.4, 2.5 + Math.random() * 1.5, (Math.random() - 0.5) * 0.4);
+    }
+  }
+  const surfaceY = B.CB + 0.08 + waterH;
+  updateSpray(burst, dt, 1.5, (x, y) => y > surfaceY, 3);
+
+  // --- 4. Pressure-wave ring + slam flash ---
+  if (c.wave >= 0) {
+    placeRing(waveRing, uWave, 1 - 0.6 * c.wave);
+    placeRing(waveRing2, uWave + 0.06, 0.45 * (1 - c.wave));
+  } else { waveRing.visible = waveRing2.visible = false; }
+  flash.visible = c.flash > 0.01;
+  if (flash.visible) {
+    flash.position.set(B.WX, PUMP_Y + 0.7, 0);
+    const s = 0.6 + 3.2 * (1 - c.flash);
+    flash.scale.set(s, s, 1);
+    flash.material.opacity = c.flash;
+  }
+  B.popDiv.style.opacity = c.stage === 1 && c.p < 0.55 ? 1 : 0;
+
+  // --- 5. Delivery tank slowly fills ---
+  if (dt > 0) {
+    state.tankLevel += qOut * c.outFlow * 0.0028 * dt;
+    state.delivered += qOut / 60 * dt;
+    if (state.tankLevel > 0.92) { state.tankLevel = 0.15; tankFullTimer = 2.5; }  // empty it so the demo can loop
+  }
+  B.deliverWater.scale.y = Math.max(0.01, state.tankLevel * (B.deliverHt - 0.1));
+  if (tankFullTimer > 0) tankFullTimer -= realDt;
+
+  // --- 6. Highlight the parts that matter in this stage ---
+  const active = STAGES[c.stage].parts;
+  const glow = 0.35 + 0.3 * Math.sin(state.time * 5);
+  const strength = state.stepMode ? 1 : 0.55;
+  for (const key in parts) {
+    const on = active.includes(key);
+    for (const m of parts[key]) {
+      m.emissive.setHex(on ? 0xffc94d : 0x000000);
+      m.emissiveIntensity = on ? glow * strength : 0;
+    }
+  }
+  if (c.stage !== lastStage) {
+    for (const key in labelEls) for (const el of labelEls[key]) el.classList.toggle('active', active.includes(key));
+    document.querySelectorAll('.pill').forEach((p, i) => p.classList.toggle('active', i === c.stage));
+    $('captionTitle').textContent = STAGES[c.stage].name;
+    $('captionText').textContent = STAGES[c.stage].caption;
+    lastStage = c.stage;
+  }
+
+  // --- 7. Gauge + readouts ---
+  shownGauge += (c.pressure - shownGauge) * Math.min(1, realDt * 18);
+  const frac = clamp01(shownGauge / gaugeMax);
+  $('needle').setAttribute('transform', `rotate(${(-90 + 180 * frac).toFixed(2)} ${GCX} ${GCY})`);
+  $('gaugeReadout').innerHTML = `${Math.round(shownGauge)} kPa <small>(${(shownGauge / 100).toFixed(2)} bar)</small>`;
+  if (dt > 0) { histData[histHead] = c.pressure; histHead = (histHead + 1) % HIST_N; }
+  drawHistory();
+  const realV = c.v * 0.5 * Math.sqrt(2 * G * state.dropH);   // rough real-world drive speed (m/s)
+  $('speedReadout').textContent = tankFullTimer > 0
+    ? 'Delivery tank full! (emptied so the demo keeps going)'
+    : `Drive water speed: ${realV.toFixed(1)} m/s · delivered so far: ${state.delivered.toFixed(1)} L`;
+
+  // --- 8. Draw ---
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  fitView();
+  if (!userMovedCamera) resetCamera();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  labelRenderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------- Start! ---------- */
+buildScene();
+onSetupChange();
+updateStepUI();
+if (window.innerWidth <= 700) $('collapseControls').click();   // phones: start with controls tucked away
+fitView();
+resetCamera();
+animate();
+window.__ramPumpStarted = true;
+</script>
+</body>
+</html>
