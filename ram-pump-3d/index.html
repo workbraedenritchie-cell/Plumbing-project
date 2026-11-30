@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hydraulic Ram Pump 3D</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <!--
+    IMPORT MAP: tells the browser where to download Three.js from.
+    "three" is the core library, "three/addons/" holds extras like
+    OrbitControls (mouse camera) and CSS2DRenderer (floating HTML labels).
+    No build step needed - the browser loads these ES modules directly.
+  -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="mode-build">
+  <!-- The 3D canvas gets inserted here by main.js -->
+  <div id="app"></div>
+
+  <!-- ===================== TOP BAR ===================== -->
+  <header id="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 2.5c-3.5 4.6-6.5 8.2-6.5 11.6A6.5 6.5 0 0 0 12 20.6a6.5 6.5 0 0 0 6.5-6.5C18.5 10.7 15.5 7.1 12 2.5z"/></svg>
+      </div>
+      <div>
+        <h1>Hydraulic Ram Pump</h1>
+        <p>Pumping water uphill with no electricity</p>
+      </div>
+    </div>
+
+    <nav class="mode-switch" role="tablist">
+      <button data-mode="build" class="active" role="tab">Build It</button>
+      <button data-mode="how" role="tab">How It Works</button>
+    </nav>
+
+    <div class="view-btns">
+      <button data-view="overview" title="Show the whole system">Whole system</button>
+      <button data-view="pump" title="Zoom in on the pump">Pump close-up</button>
+      <button data-view="valves" title="Zoom in on the two check valves">Valves</button>
+      <button data-view="top" title="Top of the delivery tube">Top of tube</button>
+      <button id="btn-full" title="Full screen (F)">&#x26F6;</button>
+    </div>
+  </header>
+
+  <!-- ===================== BUILD MODE: PARTS LIST ===================== -->
+  <aside id="parts-panel" class="panel side left build-only">
+    <h2>Parts List</h2>
+    <ul id="parts-list"></ul>
+    <div class="cost">
+      <div>Installed so far</div>
+      <div class="cost-num"><b id="cost-installed">$0</b> <span>of <span id="cost-total">$0</span></span></div>
+      <div class="cost-bar"><div id="cost-fill"></div></div>
+    </div>
+    <label class="check small"><input type="checkbox" id="autocam" checked /> Auto-move camera</label>
+  </aside>
+
+  <!-- ===================== HOW MODE: CONTROLS ===================== -->
+  <aside id="controls-panel" class="panel side left how-only">
+    <h2>Animation</h2>
+    <div class="btn-row">
+      <button id="btn-play" class="primary">&#10074;&#10074; Pause</button>
+      <button id="btn-cut" class="toggle on">Cutaway: ON</button>
+    </div>
+    <label class="slider">
+      <span>Speed <output id="speed-out">1.00&times;</output></span>
+      <input type="range" id="speed" min="0.25" max="2" step="0.25" value="1" />
+    </label>
+    <label class="check"><input type="checkbox" id="stepmode" /> Step-through mode</label>
+    <button id="btn-stage" class="wide" disabled>Next stage &#9654;</button>
+
+    <h2>Your Setup</h2>
+    <label class="slider">
+      <span>Drop height <output id="drop-out">3.0 ft</output></span>
+      <input type="range" id="drop" min="1" max="4" step="0.25" value="3" />
+    </label>
+    <label class="slider">
+      <span>Lift height <output id="lift-out">8.0 ft</output></span>
+      <input type="range" id="lift" min="3" max="15" step="0.5" value="8" />
+    </label>
+    <label class="slider">
+      <span>Supply flow <output id="supply-out">4.0 gal/min</output></span>
+      <input type="range" id="supply" min="1" max="8" step="0.5" value="4" />
+    </label>
+
+    <div class="output-card">
+      <div class="out-title">Estimated water delivered</div>
+      <div class="out-big"><span id="q-out">0.90</span> <small>gal/min</small></div>
+      <div class="out-sub"><span id="q-hr">54</span> gal/hour &middot; <span id="q-day">1,296</span> gal/day</div>
+      <div class="formula" id="formula">4.0 &times; (3.0 &divide; 8.0) &times; 0.6</div>
+      <div class="out-note" id="q-note"></div>
+    </div>
+  </aside>
+
+  <!-- ===================== HOW MODE: GAUGE + STAGES ===================== -->
+  <aside id="gauge-panel" class="panel side right how-only">
+    <h2>Pressure at the Pump</h2>
+    <svg id="gauge" viewBox="0 0 200 150" aria-label="Pressure gauge">
+      <g id="gauge-ticks"></g>
+      <path id="gauge-red" fill="none" stroke="#ff5a4e" stroke-width="7" />
+      <line id="gauge-peak" x1="100" y1="100" x2="100" y2="34" stroke="#ff5a4e" stroke-width="2" stroke-dasharray="3 3" opacity="0.7" />
+      <g id="gauge-needle">
+        <polygon points="96,100 104,100 100,30" fill="#ffd36b" />
+      </g>
+      <circle cx="100" cy="100" r="8" fill="#e8eef6" />
+      <text x="100" y="138" text-anchor="middle" class="gauge-unit">psi</text>
+    </svg>
+    <div class="psi"><span id="psi-out">0.0</span> <small>psi</small></div>
+
+    <h2>Pump Cycle</h2>
+    <ol id="stage-bar">
+      <li data-stage="0"><b>1</b> Accelerate</li>
+      <li data-stage="1"><b>2</b> Slam!</li>
+      <li data-stage="2"><b>3</b> Deliver</li>
+      <li data-stage="3"><b>4</b> Recoil</li>
+    </ol>
+    <div class="cycle-track"><div id="cycle-fill"></div></div>
+
+    <h2>Water Speed</h2>
+    <div class="legend">
+      <div class="legend-bar"></div>
+      <div class="legend-labels"><span>slow</span><span>fast</span></div>
+    </div>
+  </aside>
+
+  <!-- ===================== CAPTION PANEL (bottom) ===================== -->
+  <section id="caption" class="panel">
+    <div class="cap-head">
+      <span id="cap-kicker" class="kicker">Exploded view</span>
+      <h2 id="cap-title">Meet the parts</h2>
+    </div>
+    <p id="cap-text"></p>
+    <div id="cap-tip" class="tip"></div>
+    <div class="cap-nav build-only">
+      <button id="btn-back">&#9664; Back</button>
+      <div id="dots" class="dots"></div>
+      <button id="btn-next" class="primary">Next Step &#9654;</button>
+    </div>
+  </section>
+
+  <!-- Flashing warning banner (used on steps 5 & 6) -->
+  <div id="warning" class="warning hidden"></div>
+
+  <div id="loading">Loading 3D model&hellip;</div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
